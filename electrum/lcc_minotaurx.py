@@ -30,6 +30,8 @@ def _load_library():
         electrum_dir / filename,
         electrum_dir.parent / "native" / "minotaurx" / "build" / filename,
     ]
+    if getattr(sys, "frozen", False):
+        candidates.insert(0, Path(sys._MEIPASS) / filename)
 
     path = next((p for p in candidates if p.is_file()), candidates[0])
 

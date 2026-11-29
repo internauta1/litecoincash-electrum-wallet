@@ -1,4 +1,8 @@
 import hashlib
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
 
 HEIGHT = 2540194
 EXPECTED_HASH = (
@@ -43,3 +47,22 @@ assert int(block_hash, 16) > target
 print("OK: SHA256d does not satisfy MinotaurX target")
 
 print("LCC MINOTAURX HEADER TESTS OK")
+
+
+class MinotaurXBundleTests(unittest.TestCase):
+    def test_frozen_windows_loads_dll_from_bundle_root(self):
+        from electrum import lcc_minotaurx
+
+        with TemporaryDirectory() as directory:
+            bundle = Path(directory)
+            dll = bundle / "lcc_minotaurx.dll"
+            dll.touch()
+            with (
+                patch.object(lcc_minotaurx, "__file__", str(bundle / "electrum" / "lcc_minotaurx.py")),
+                patch.object(lcc_minotaurx.sys, "frozen", True, create=True),
+                patch.object(lcc_minotaurx.sys, "_MEIPASS", str(bundle), create=True),
+                patch.object(lcc_minotaurx, "_library_filename", return_value=dll.name),
+                patch.object(lcc_minotaurx.ctypes, "CDLL") as cdll,
+            ):
+                self.assertIs(lcc_minotaurx._load_library(), cdll.return_value)
+                cdll.assert_called_once_with(str(dll))
