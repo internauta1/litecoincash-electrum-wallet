@@ -62,7 +62,7 @@ def hive10_next_bits(prev_height, get_header, is_hive):
 
         current = required_header(height, get_header)
 
-        if is_hive(height):
+        if is_hive(current):
             target = bits_to_target(int(current["bits"]))
             break
 
@@ -114,7 +114,7 @@ def hive_sma_next_bits(
 
         header = required_header(height, get_header)
 
-        if is_hive(height):
+        if is_hive(header):
             target_sum = (
                 target_sum
                 + bits_to_target(int(header["bits"]))
@@ -148,6 +148,7 @@ def next_hive_bits(
 ):
     """Select Hive difficulty rule using the previous block state.
 
+    is_hive classifies an already loaded historical header.
     All callbacks must refer to the same independently verified branch.
     """
     required_header(prev_height, get_header)

@@ -5,6 +5,7 @@ Not a full-consensus validator. Never enabled by default.
 """
 
 import asyncio
+from collections import deque
 import os
 
 from .blockchain import deserialize_header, hash_header
@@ -13,6 +14,7 @@ from .lcc_header_rules import (
     classify_header,
 )
 from .lcc_experimental_hive_spv import accept_first_hive_spv
+from .lcc_p2p_blocks import HiveBlockPeerPool, LCCP2PError
 
 
 
@@ -94,14 +96,11 @@ def _lcc_decode_header_batch(reply, requested):
 class _LCCExperimentalHiveP2PPrefetch:
     """Fetch P2P blocks ahead; never pre-accept Hive headers."""
 
-    def __init__(self, batch_headers, start_height, chain_path):
-        import asyncio
-        import ipaddress
-        import os
-        from pathlib import Path
+    WINDOW_SIZE = 6
 
-        from .blockchain import deserialize_header
-        from .lcc_header_rules import classify_header
+    def __init__(self, batch_headers, start_height, chain_path):
+        import ipaddress
+        from pathlib import Path
 
         self.enabled = (
             os.environ.get(
@@ -111,10 +110,9 @@ class _LCCExperimentalHiveP2PPrefetch:
 
         self.tasks = {}
         self.peers = None
-        self.specs = []
-        self.specs_by_height = {}
+        self.pending = deque()
+        self.pool = None
         self.retries = 0
-        self.semaphore = asyncio.Semaphore(3)
 
         if not self.enabled:
             return
@@ -166,6 +164,7 @@ class _LCCExperimentalHiveP2PPrefetch:
                 peers.append(peer)
 
         self.peers = tuple(peers)
+        self.pool = HiveBlockPeerPool(self.peers)
 
         for offset, raw in enumerate(batch_headers):
             height = start_height + offset
@@ -178,81 +177,49 @@ class _LCCExperimentalHiveP2PPrefetch:
             )
 
             if kind == "hive":
-                self.specs.append((height, header))
-                self.specs_by_height[height] = header
-
-    async def _fetch(self, candidate):
-        import asyncio
-        from .lcc_p2p_blocks import fetch_verified_hive_block
-
-        async with self.semaphore:
-            return await asyncio.wait_for(
-                fetch_verified_hive_block(
-                    candidate_header=candidate,
-                    peers=self.peers,
-                ),
-                timeout=45,
-            )
+                self.pending.append((height, header))
 
     def start(self):
-        if not self.enabled:
-            return
-
-        import asyncio
-
-        try:
-            for height, header in self.specs:
-                self.tasks[height] = asyncio.create_task(
-                    self._fetch(header)
-                )
-        except BaseException:
-            for task in self.tasks.values():
-                task.cancel()
-            raise
+        while self.pending and len(self.tasks) < self.WINDOW_SIZE:
+            height, header = self.pending.popleft()
+            self.tasks[height] = (header, asyncio.create_task(self.pool.fetch(header)))
 
     async def get(self, height):
-        if not self.enabled:
-            return None
+        # The chain can already contain some of this batch's headers.
+        for skipped in tuple(self.tasks):
+            if skipped >= height:
+                break
+            _, task = self.tasks[skipped]
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            del self.tasks[skipped]
+        while self.pending and self.pending[0][0] < height:
+            self.pending.popleft()
+        self.start()
+        if height not in self.tasks:
+            raise RuntimeError(f"Missing prefetched Hive block at {height}")
 
-        task = self.tasks.get(height)
-
-        if task is None:
-            raise RuntimeError(
-                f"Missing prefetched Hive block at {height}"
-            )
-
-        from .lcc_p2p_blocks import LCCP2PError
-
+        candidate, task = self.tasks[height]
         try:
-            return await task
+            result = await task
         except (OSError, asyncio.TimeoutError, LCCP2PError):
-            pass
-
-        # DEBUG2: transient peer failures are retried locally once
-        # instead of throwing away the entire validated header batch.
-        # Neither failed attempt writes headers or bypasses checks.
-        candidate = self.specs_by_height[height]
-        self.retries += 1
-        await asyncio.sleep(0.3)
-        retry = asyncio.create_task(self._fetch(candidate))
-        self.tasks[height] = retry
-        return await retry
+            self.retries += 1
+            await asyncio.sleep(0.3)
+            result = await self.pool.fetch(candidate)
+        del self.tasks[height]
+        self.start()
+        return result
 
     async def close(self):
-        if not self.tasks:
-            return
-
-        import asyncio
-
-        for task in self.tasks.values():
-            if not task.done():
-                task.cancel()
-
-        await asyncio.gather(
-            *self.tasks.values(),
-            return_exceptions=True,
-        )
-
+        tasks = [task for _, task in self.tasks.values()]
+        for task in tasks:
+            task.cancel()
+        try:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            self.tasks.clear()
+            if self.pool is not None:
+                await self.pool.close()
 
 
 # LCC_BETA2_BHI_DEADLOCK_FIX_V4
@@ -315,6 +282,7 @@ async def run_experimental_catchup(
             timeout=20,
         )
 
+        headers_rpc_seconds = loop.time() - started_at
         batch_headers = _lcc_decode_header_batch(
             batch_reply, max_headers
         )
@@ -327,9 +295,9 @@ async def run_experimental_catchup(
         )
 
         height = start_height
-        prefetch.start()
 
         try:
+            prefetch.start()
             for height in range(
                 start_height, start_height + len(batch_headers)
             ):
@@ -352,21 +320,8 @@ async def run_experimental_catchup(
                     ):
                         break
 
-                raw_hex = batch_headers[
-                    height - start_height
-                ].hex()
-
-                if (
-                    not isinstance(raw_hex, str)
-                    or len(raw_hex) != 160
-                ):
-                    raise ValueError(
-                        f"Invalid header response at {height}"
-                    )
-
-                candidate = deserialize_header(
-                    bytes.fromhex(raw_hex), height
-                )
+                raw_header = batch_headers[height - start_height]
+                candidate = deserialize_header(raw_header, height)
                 candidate_hash = hash_header(candidate)
 
                 kind = classify_header(
@@ -478,21 +433,13 @@ async def run_experimental_catchup(
                             )
 
                 elif kind == "hive":
-                    if prefetch.enabled:
-                        full_block = await prefetch.get(height)
-
-                        result = await interface.lcc_collect_hive_candidate(
-                            height,
-                            peers=prefetch.peers,
-                            prefetched_full_block=full_block,
-                            prefetched_raw_header=batch_headers[
-                                height - start_height
-                            ],
-                        )
-                    else:
-                        result = await interface.lcc_collect_hive_candidate(
-                            height
-                        )
+                    full_block = await prefetch.get(height) if prefetch.enabled else None
+                    result = await interface.lcc_collect_hive_candidate(
+                        height,
+                        peers=prefetch.peers,
+                        prefetched_full_block=full_block,
+                        prefetched_raw_header=raw_header,
+                    )
 
                     verified = result["candidate_header"]
 
@@ -545,14 +492,26 @@ async def run_experimental_catchup(
     interface.logger.warning(
         "LCC LAB CATCHUP FINISHED: height=%d "
         "PoW=%d Hive=%d existing=%d "
-        "p2p_retries=%d elapsed=%.2fs",
+        "p2p_retries=%d headers_rpc=%.3fs elapsed=%.2fs",
         interface.blockchain.height(),
         accepted_pow,
         accepted_hive,
         already_present,
         prefetch.retries,
+        headers_rpc_seconds,
         loop.time() - started_at,
     )
+
+    if prefetch.pool is not None:
+        stats = prefetch.pool.stats
+        interface.logger.info(
+            "LCC LAB P2P: tcp_attempts=%d connections=%d handshakes=%d "
+            "getdata=%d bytes=%d connect=%.3fs handshake=%.3fs "
+            "request=%.3fs structure=%.3fs",
+            stats.tcp_attempts, stats.connections, stats.handshakes,
+            stats.requests, stats.block_bytes, stats.connect_seconds,
+            stats.handshake_seconds, stats.request_seconds, stats.structure_seconds,
+        )
 
     return {
         "height": interface.blockchain.height(),

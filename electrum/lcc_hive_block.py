@@ -143,13 +143,16 @@ def parse_transaction(reader):
     }
 
 
-def calculate_merkle_root(txids):
+def _merkle_root_and_coinbase_branch(txids):
     level = list(txids)
+    coinbase_branch = []
 
     if not level:
         raise HiveBlockError("Empty block")
 
     while len(level) > 1:
+        # The coinbase is always at index zero, including at parent levels.
+        coinbase_branch.append(level[1][::-1].hex())
         for i in range(0, len(level) - 1, 2):
             if level[i] == level[i + 1]:
                 raise HiveBlockError("Mutated Merkle tree")
@@ -162,7 +165,11 @@ def calculate_merkle_root(txids):
             for i in range(0, len(level), 2)
         ]
 
-    return level[0]
+    return level[0], tuple(coinbase_branch)
+
+
+def calculate_merkle_root(txids):
+    return _merkle_root_and_coinbase_branch(txids)[0]
 
 
 def verify_hive_full_block_structure(
@@ -244,13 +251,15 @@ def verify_hive_full_block_structure(
     if reader.pos != len(raw_block):
         raise HiveBlockError("Trailing block data")
 
-    if calculate_merkle_root(txids) != raw_header[36:68]:
+    root, coinbase_branch = _merkle_root_and_coinbase_branch(txids)
+    if root != raw_header[36:68]:
         raise HiveBlockError("Block Merkle root mismatch")
 
     return {
         "candidate_header_hash": block_hash,
         "coinbase_txid": coinbase["txid_raw"][::-1].hex(),
         "coinbase_raw": coinbase["serialized"],
+        "coinbase_merkle_branch": coinbase_branch,
         "transaction_count": count,
         "block_merkle_verified": True,
         "no_bct_inside_hive_verified": True,

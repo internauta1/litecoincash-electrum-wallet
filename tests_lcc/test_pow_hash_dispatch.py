@@ -1,7 +1,10 @@
+from unittest.mock import patch
+
 from electrum.blockchain import (
     deserialize_header,
     hash_header,
     pow_hash_header,
+    serialize_header,
 )
 
 RAW = bytes.fromhex(
@@ -25,22 +28,19 @@ assert pow_hash_header(header) == EXPECTED
 
 print("OK: bloco 1371112 SHA256d")
 
-for name, height, version, nonce in [
-    ("Hive", 1766016, 536870912, 192),
-    ("MinotaurX", 2540194, 65536, 3993042944),
-]:
-    modified = dict(
-        header,
-        block_height=height,
-        version=version,
-        nonce=nonce,
-    )
+hive = dict(header, block_height=1766016, version=536870912, nonce=192)
+try:
+    pow_hash_header(hive)
+except NotImplementedError:
+    print("OK: Hive exige o verificador dedicado")
+else:
+    raise AssertionError("Hive aceite como prova de trabalho")
 
-    try:
-        pow_hash_header(modified)
-    except NotImplementedError:
-        print(f"OK: {name} ainda nao e aceite")
-    else:
-        raise AssertionError(f"{name} aceite sem verificacao")
+minotaurx = dict(header, block_height=2540194, version=65536, nonce=3993042944)
+native_digest = bytes(range(32))
+with patch("electrum.lcc_minotaurx.minotaurx_hash", return_value=native_digest) as native:
+    assert pow_hash_header(minotaurx) == native_digest[::-1].hex()
+    native.assert_called_once_with(serialize_header(minotaurx))
+print("OK: MinotaurX usa a prova de trabalho nativa")
 
 print("LCC POW DISPATCH TEST OK")

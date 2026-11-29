@@ -209,14 +209,7 @@ def verify_hive_activation_and_difficulty(
             "Inconsistent Hive activation states"
         )
 
-    def is_hive(h):
-        historic = get_header(h)
-
-        if historic is None:
-            raise HiveConsensusError(
-                f"Missing historical header {h}"
-            )
-
+    def is_hive(historic):
         # Mainnet Hive nonce marker.
         return historic["nonce"] == 192
 
@@ -329,7 +322,7 @@ def verify_hive_coinbase_commitment(
         raise HiveConsensusError("Invalid coinbase TXID")
 
     if (
-        not isinstance(merkle_branch, list)
+        not isinstance(merkle_branch, (list, tuple))
         or len(merkle_branch) > 64
         or any(
             not isinstance(h, str)
@@ -455,10 +448,9 @@ async def fetch_hive_coinbase_evidence(
     height,
     full_block=None,
 ):
-    """Fetch coinbase at position zero using ElectrumX.
+    """Verify the coinbase proof from a P2P block or ElectrumX.
 
-    Verification is against the supplied candidate header,
-    which may not yet be in the local header database.
+    The proof is checked against the supplied candidate header.
     """
     if (
         not isinstance(candidate_header, dict)
@@ -468,69 +460,28 @@ async def fetch_hive_coinbase_evidence(
             "Invalid candidate header"
         )
 
-    # LCC_P2P_COINBASE_V1
-    # Fast path ONLY for structurally verified one-transaction blocks.
-    # The existing cryptographic verifier checks the transaction,
-    # its TXID and its Merkle commitment against the candidate header.
     if full_block is not None:
         from .blockchain import hash_header
 
         if not isinstance(full_block, dict):
             raise HiveConsensusError("Invalid P2P block evidence")
 
-        raw_block = full_block.get("raw_block")
         structure = full_block.get("structure")
         expected_hash = hash_header(candidate_header)
-
         if (
-            not isinstance(raw_block, (bytes, bytearray))
-            or len(raw_block) < 82
-            or not isinstance(structure, dict)
+            not isinstance(structure, dict)
+            or structure.get("block_merkle_verified") is not True
             or full_block.get("block_hash") != expected_hash
             or structure.get("candidate_header_hash") != expected_hash
         ):
-            raise HiveConsensusError(
-                "P2P block identity or structure mismatch"
-            )
+            raise HiveConsensusError("P2P block identity or structure mismatch")
 
-        # At offset 80, CompactSize value 0x01 means exactly
-        # one transaction. No Merkle siblings are needed.
-        # The full-block structural verifier has already checked
-        # transaction count, serialization and block Merkle root.
-        if raw_block[80] == 1:
-            coinbase_txid = structure.get("coinbase_txid")
-
-            if (
-                not isinstance(coinbase_txid, str)
-                or len(coinbase_txid) != 64
-            ):
-                raise HiveConsensusError(
-                    "Invalid P2P coinbase TXID"
-                )
-
-            evidence = verify_hive_coinbase_commitment(
-                candidate_header=candidate_header,
-                height=height,
-                raw_coinbase=bytes(raw_block[81:]),
-                coinbase_txid=coinbase_txid,
-                merkle_branch=[],
-            )
-
-            interface.logger.warning(
-                "LCC LAB P2P COINBASE: height=%d "
-                "verified without ElectrumX coinbase RPC",
-                height,
-            )
-
-            return evidence
-
-        # Multi-transaction blocks retain the existing
-        # ElectrumX proof path until local Merkle-branch
-        # construction has been implemented.
-        interface.logger.info(
-            "LCC P2P coinbase: multi-transaction block %d; "
-            "using ElectrumX proof",
-            height,
+        return verify_hive_coinbase_commitment(
+            candidate_header=candidate_header,
+            height=height,
+            raw_coinbase=structure.get("coinbase_raw"),
+            coinbase_txid=structure.get("coinbase_txid"),
+            merkle_branch=structure.get("coinbase_merkle_branch"),
         )
 
     response = await interface.session.send_request(
