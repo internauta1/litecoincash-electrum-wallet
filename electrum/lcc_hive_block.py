@@ -229,7 +229,7 @@ def verify_hive_full_block_structure(
             if len(tx["scripts"][0]) < 144:
                 raise HiveBlockError("Missing Hive proof")
 
-            parse_hive_proof(tx["scripts"][0])
+            hive_proof = parse_hive_proof(tx["scripts"][0])
             coinbase = tx
 
         else:
@@ -260,6 +260,7 @@ def verify_hive_full_block_structure(
         "coinbase_txid": coinbase["txid_raw"][::-1].hex(),
         "coinbase_raw": coinbase["serialized"],
         "coinbase_merkle_branch": coinbase_branch,
+        "bct_reference": (hive_proof["bct_txid"], hive_proof["bct_height"]),
         "transaction_count": count,
         "block_merkle_verified": True,
         "no_bct_inside_hive_verified": True,

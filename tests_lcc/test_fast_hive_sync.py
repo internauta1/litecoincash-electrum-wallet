@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from electrum.blockchain import deserialize_header, hash_header
-from electrum.lcc_bct_proof import BCTProofError, fetch_bct_inclusion_evidence
+from electrum.blockchain import deserialize_header, hash_header, serialize_header
+from electrum.lcc_bct_proof import BCTProofError, fetch_bct_inclusion_evidence, _fetch_electrumx_proof
 from electrum.lcc_experimental_catchup import _LCCExperimentalHiveP2PPrefetch
 from electrum.lcc_experimental_reorg import reconcile_reorg_v9
 from electrum.lcc_hive import HiveProofError
@@ -278,6 +278,7 @@ class CoinbaseProofTests(unittest.IsolatedAsyncioTestCase):
         structure = verify_hive_full_block_structure(
             raw_block=full_block, candidate_header=candidate
         )
+        self.assertEqual(structure["bct_reference"], ("0" * 64, 0))
         self.assertEqual(
             structure["coinbase_merkle_branch"],
             (second_hash[::-1].hex(), right[::-1].hex()),
@@ -301,6 +302,144 @@ class CoinbaseProofTests(unittest.IsolatedAsyncioTestCase):
                 raw_block=header + b"\x04" + coinbase + second + third + third,
                 candidate_header=candidate,
             )
+
+
+class BCTPrefetchTests(unittest.IsolatedAsyncioTestCase):
+    HEIGHT = 1_565_612
+    PARENT = "ab" * 32
+
+    def make_prefetch(self, references, rpc, *, break_link=False):
+        stored = {}
+        self.raw_transactions = {}
+        for index in set(references):
+            height = self.HEIGHT - 1_200 - index
+            block = make_block(index)
+            tx = block[81:]
+            txid = sha256d(tx)[::-1].hex()
+            stored[height] = deserialize_header(block[:80], height)
+            self.raw_transactions[index] = (txid, height, tx)
+
+        chain = SimpleNamespace(
+            get_hash=lambda height: self.PARENT,
+            read_header=stored.get,
+            path=lambda: Path("wallet-preview") / "blockchain_headers",
+        )
+        config = SimpleNamespace(LCC_EXPERIMENTAL_HIVE_SYNC=True)
+        network = SimpleNamespace(
+            blockchain=lambda: chain, config=config, bhi_lock=asyncio.Lock(),
+        )
+        self.interface = SimpleNamespace(
+            blockchain=chain, network=network, is_main_server=lambda: True,
+            logger=logging.getLogger("bct-prefetch"), session=SimpleNamespace(send_request=rpc),
+        )
+        raw_headers = []
+        expected = self.PARENT
+        by_height = {}
+        for offset, index in enumerate(references):
+            height = self.HEIGHT + offset
+            candidate = deserialize_header(make_block(offset + 1)[:80], height)
+            candidate["prev_block_hash"] = "ee" * 32 if break_link and offset == 1 else expected
+            expected = hash_header(candidate)
+            raw_headers.append(serialize_header(candidate))
+            txid, bct_height, _ = self.raw_transactions[index]
+            by_height[height] = {"structure": {"bct_reference": (txid, bct_height)}}
+        prefetch = _LCCExperimentalHiveP2PPrefetch(
+            raw_headers, self.HEIGHT, chain.path(),
+            wallet_peers=(("127.0.0.1", 62458),), wallet_interface=self.interface,
+        )
+        prefetch.pool.fetch = AsyncMock(side_effect=lambda header: by_height[header["block_height"]])
+        self.addAsyncCleanup(prefetch.close)
+        return prefetch
+
+    async def lookup(self, index):
+        txid, height, _ = self.raw_transactions[index]
+        return await fetch_bct_inclusion_evidence(
+            interface=self.interface, network=self.interface.network, txid=txid, bct_height=height,
+        )
+
+    async def test_parallel_proof_requests_are_bounded_and_repeated_bct_is_reused(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        active = 0
+        peak = 0
+
+        async def rpc(method, args):
+            nonlocal active, peak
+            if method == "blockchain.transaction.get_merkle":
+                return {"block_height": args[1], "merkle": [], "pos": 0}
+            tx = next(tx for txid, _, tx in self.raw_transactions.values() if txid == args[0])
+            active += 1
+            peak = max(active, peak)
+            if peak == 3:
+                started.set()
+            try:
+                await release.wait()
+                return tx.hex()
+            finally:
+                active -= 1
+
+        requests = AsyncMock(side_effect=rpc)
+        prefetch = self.make_prefetch([1, 1, 2, 3, 4, 5], requests)
+        prefetch.start()
+        await asyncio.wait_for(started.wait(), 2)
+        self.assertEqual(active, 3)
+        release.set()
+        for height in range(self.HEIGHT, self.HEIGHT + 6):
+            await prefetch.get(height)
+        self.assertEqual(peak, 3)
+        self.assertEqual(prefetch.bct_ready, 6)
+        self.assertEqual(requests.await_count, 10)
+        # The normal ordered path can obtain the proof through the anchored cache.
+        self.assertEqual((await self.lookup(1))["raw_transaction"], self.raw_transactions[1][2])
+        self.assertEqual(requests.await_count, 10)
+
+    async def test_disconnected_candidate_does_not_trigger_speculative_bct_requests(self):
+        async def rpc(method, args):
+            if method == "blockchain.transaction.get_merkle":
+                return {"block_height": args[1], "merkle": [], "pos": 0}
+            return self.raw_transactions[1][2].hex()
+
+        requests = AsyncMock(side_effect=rpc)
+        prefetch = self.make_prefetch([1, 2, 3], requests, break_link=True)
+        for height in range(self.HEIGHT, self.HEIGHT + 3):
+            await prefetch.get(height)
+        self.assertEqual(prefetch.bct_ready, 1)
+        self.assertEqual(requests.await_count, 2)
+
+    async def test_invalid_prefetched_proof_can_be_retried_by_ordered_verification(self):
+        invalid = True
+
+        async def rpc(method, args):
+            if method == "blockchain.transaction.get":
+                return self.raw_transactions[1][2].hex()
+            return {"block_height": args[1], "merkle": ["ff" * 32] if invalid else [], "pos": 0}
+
+        requests = AsyncMock(side_effect=rpc)
+        prefetch = self.make_prefetch([1], requests)
+        await prefetch.get(self.HEIGHT)
+        self.assertEqual(prefetch.bct_failures, 1)
+        invalid = False
+        self.assertEqual((await self.lookup(1))["txid"], self.raw_transactions[1][0])
+        self.assertEqual(requests.await_count, 4)
+
+    async def test_rpc_failure_cancels_the_sibling_request(self):
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def rpc(method, args):
+            if method == "blockchain.transaction.get":
+                await started.wait()
+                raise OSError("transaction RPC failed")
+            started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        interface = SimpleNamespace(session=SimpleNamespace(send_request=rpc))
+        with self.assertRaisesRegex(OSError, "transaction RPC failed"):
+            await _fetch_electrumx_proof(interface, "ff" * 32, 1)
+        self.assertTrue(cancelled.is_set())
 
 
 class HiveDifficultyHistoryTests(unittest.TestCase):

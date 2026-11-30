@@ -108,14 +108,21 @@ async def run(args):
     from electrum.interface import Interface
     from electrum.lcc_experimental_catchup import run_experimental_catchup
 
-    for flag in ("WALLET_SYNC", "HIVE_SPV", "HIVE_PREFETCH",
-                 "HIVE11_CONTINUATION", "MINOTAURX_CONTINUATION"):
-        os.environ[f"ELECTRUM_LCC_EXPERIMENTAL_{flag}"] = "1"
-    os.environ["ELECTRUM_LCC_EXPERIMENTAL_HIVE_PREFETCH_PEERS"] = args.peer
+    flags = ("WALLET_SYNC", "HIVE_SPV", "HIVE_PREFETCH",
+             "HIVE11_CONTINUATION", "MINOTAURX_CONTINUATION")
+    for flag in flags:
+        key = f"ELECTRUM_LCC_EXPERIMENTAL_{flag}"
+        if args.wallet_preview:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = "1"
+    if not args.wallet_preview:
+        os.environ["ELECTRUM_LCC_EXPERIMENTAL_HIVE_PREFETCH_PEERS"] = args.peer
     os.environ.pop("LCC_P2P_BOOTSTRAP", None)
     host, port = args.peer.rsplit(":", 1)
+    peer = (host, int(port))
     timings = Timings()
-    instrument_p2p(lcc_p2p_blocks, (host, int(port)), timings)
+    instrument_p2p(lcc_p2p_blocks, peer, timings)
     for obj, name, key in (
         (blockchain.Blockchain, "read_header", "header_read"),
         (blockchain.Blockchain, "save_header", "header_save"),
@@ -128,8 +135,11 @@ async def run(args):
         (lcc_p2p_blocks, "verify_hive_full_block_structure", "p2p_structure"),
     ):
         timings.instrument(obj, name, key)
+    if hasattr(lcc_bct_proof, "_fetch_electrumx_proof"):
+        timings.instrument(lcc_bct_proof, "_fetch_electrumx_proof", "bct_rpc_pairs")
 
-    with TemporaryDirectory(prefix="beta2-hive-experimental-", dir=args.work_dir) as directory:
+    prefix = "wallet-hive-benchmark-" if args.wallet_preview else "beta2-hive-experimental-"
+    with TemporaryDirectory(prefix=prefix, dir=args.work_dir) as directory:
         profile = Path(directory)
         path = profile / "blockchain_headers"
         expected = prepare_profile(args.headers, path, args.start, args.end, blockchain.HEADER_SIZE)
@@ -137,9 +147,16 @@ async def run(args):
         chain = manager.get_best_chain()
         if chain.height() != args.start - 1:
             raise RuntimeError("The copied header prefix failed the startup checks")
-        network = SimpleNamespace(blockchain=lambda: chain, bhi_lock=asyncio.Lock())
+        network = SimpleNamespace(
+            blockchain=lambda: chain, bhi_lock=asyncio.Lock(),
+            config=SimpleNamespace(
+                LCC_EXPERIMENTAL_HIVE_SYNC=args.wallet_preview,
+                NETWORK_PROXY_ENABLED=False,
+            ),
+        )
         interface = SimpleNamespace(
-            blockchain=chain, network=network, logger=logging.getLogger("catchup")
+            blockchain=chain, network=network, logger=logging.getLogger("catchup"),
+            is_main_server=lambda: True,
         )
         interface.lcc_collect_hive_candidate = MethodType(Interface.lcc_collect_hive_candidate, interface)
 
@@ -158,11 +175,13 @@ async def run(args):
             cpu_start, start = process_time(), perf_counter()
             rss_start = rss_peak = process.memory_info().rss
             accepted = Counter()
+            catchup_options = {"wallet_peers": (peer,)} if args.wallet_preview else {}
             while chain.height() < args.end:
                 old_height = chain.height()
                 result = await run_experimental_catchup(
                     interface, start_height=old_height + 1,
                     max_headers=min(96, args.end - old_height),
+                    **catchup_options,
                 )
                 if chain.height() == old_height:
                     raise RuntimeError(f"Catchup stopped at {old_height}")
@@ -181,6 +200,7 @@ async def run(args):
         cache = getattr(interface, "_lcc_bct_inclusion_cache", None)
         print(json.dumps({
             "start": args.start, "end": args.end, "accepted": dict(accepted),
+            "wallet_preview": args.wallet_preview,
             "seconds": elapsed, "cpu_seconds": cpu,
             "rss_start_bytes": rss_start, "rss_sampled_peak_bytes": rss_peak,
             "headers_per_second": accepted.total() / elapsed,
@@ -200,6 +220,7 @@ def main():
     parser.add_argument("--end", type=int, required=True)
     parser.add_argument("--electrumx", required=True, help="TLS host:port")
     parser.add_argument("--peer", required=True, help="Litecoin Cash P2P IPv4:port")
+    parser.add_argument("--wallet-preview", action="store_true", help="Benchmark the regular-profile Hive route")
     parser.add_argument("--ca-file", help="CA bundle for the ElectrumX TLS certificate")
     args = parser.parse_args()
     if not 0 < args.start <= args.end:

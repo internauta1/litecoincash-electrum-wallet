@@ -19,3 +19,20 @@ O fluxo verifica cada extensão na cadeia selecionada. Os cabeçalhos passam pel
 A pré-visualização implementa a extensão da cadeia selecionada. A comparação segura de forks por trabalho acumulado e a recuperação de reorganizações na época Hive continuam a ser condições para a ativação padrão. Os checkpoints para instalações novas dependem da comparação com nodes Core independentes e de um manifesto autenticado.
 
 Nos ensaios em Windows, o fluxo do daemon atravessou Hive a partir de uma cópia do ficheiro que estava em 1.565.611, avançou até 1.565.619 e retomou até 1.565.627 após reiniciar. Outro perfil atravessou Hive 1.1 em 1.766.016 e avançou até 1.766.027 após reiniciar. Os cabeçalhos gravados foram comparados com o histórico do laboratório. Um perfil vazio sincronizou e retomou até à altura 4.031. O DNS do seed Core devolveu nome inexistente no ambiente de teste, e a ligação P2P usou o endereço público resolvido a partir do servidor ElectrumX. O ensaio de sincronização na época MinotaurX fica por fazer.
+
+## Antecipação das provas BCT
+
+A versão da pré-release Hive Preview 1 obtém a prova BCT quando chega a vez de validar cada cabeçalho. A otimização inicia até três provas BCT em paralelo assim que os blocos correspondentes chegam por P2P e passam a verificação estrutural. As provas são autenticadas contra cabeçalhos históricos aceites e reutilizadas pela cache existente. A validação de cada bloco continua a verificar a coinbase, a inclusão e a elegibilidade da BCT na cadeia selecionada, o Bee Hash, a assinatura e a dificuldade antes de gravar o cabeçalho.
+
+Ensaios em Windows com 192 cabeçalhos entre 1.645.957 e 1.646.148, dos quais 61 Hive, usando o mesmo ElectrumX e peer P2P. Cada execução usou um perfil descartável e comparou os bytes de todos os cabeçalhos gravados com o histórico de referência.
+
+| Ordem de execução | Hive Preview 1 | Com antecipação BCT |
+| --- | ---: | ---: |
+| Pré-release seguida da otimização | 75,12 s (2,56 blocos/s) | 34,15 s (5,62 blocos/s) |
+| Otimização seguida da pré-release | 73,13 s (2,63 blocos/s) | 14,81 s (12,97 blocos/s) |
+
+Cada ensaio executou 56 pares de pedidos BCT e 61 verificações de elegibilidade. A primeira execução otimizada repetiu um pedido P2P. A comparação mede o ganho neste intervalo e rede. A sincronização inicial até à ponta continua dependente da obtenção de provas ao longo do histórico e o arranque com checkpoints autenticados ainda está por validar.
+
+O daemon Windows avançou de 1.645.956 até 1.646.052 num perfil normal isolado e retomou até 1.646.104 após reiniciar. Os 24 testes LCC passaram em Windows e Ubuntu WSL, incluindo os testes de concorrência limitada, reutilização de provas, isolamento de candidatos divergentes e cancelamento de pedidos.
+
+O benchmark aceita `--wallet-preview` para usar o fluxo experimental dos perfis normais. Comparar a revisão da pré-release `55a49f5e3` com a revisão otimizada através da opção `--checkout`.

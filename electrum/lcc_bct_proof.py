@@ -134,10 +134,21 @@ def _branch_lock(network):
 
 
 async def _fetch_electrumx_proof(interface, txid, bct_height):
-    raw_hex, merkle = await asyncio.gather(
-        interface.session.send_request("blockchain.transaction.get", [txid]),
-        interface.session.send_request("blockchain.transaction.get_merkle", [txid, bct_height]),
+    requests = (
+        asyncio.create_task(interface.session.send_request("blockchain.transaction.get", [txid])),
+        asyncio.create_task(interface.session.send_request(
+            "blockchain.transaction.get_merkle", [txid, bct_height],
+        )),
     )
+    try:
+        raw_hex, merkle = await asyncio.gather(*requests)
+    except BaseException:
+        # A failed request must not leave the other half running outside
+        # the caller's concurrency and cancellation limits.
+        for request in requests:
+            request.cancel()
+        await asyncio.gather(*requests, return_exceptions=True)
+        raise
 
     if not isinstance(raw_hex, str) or len(raw_hex) > 8_000_000:
         raise BCTProofError("Invalid transaction response")

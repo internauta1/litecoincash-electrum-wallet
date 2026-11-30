@@ -96,11 +96,14 @@ def _lcc_decode_header_batch(reply, requested):
 
 # LCC_EXPERIMENTAL_HIVE_FULLBLOCK_PREFETCH_V1
 class _LCCExperimentalHiveP2PPrefetch:
-    """Fetch P2P blocks ahead; never pre-accept Hive headers."""
+    """Fetch full blocks and historical inclusion evidence ahead of acceptance."""
 
     WINDOW_SIZE = 6
+    BCT_CONCURRENCY = 3
 
-    def __init__(self, batch_headers, start_height, chain_path, *, wallet_peers=None):
+    def __init__(
+        self, batch_headers, start_height, chain_path, *, wallet_peers=None, wallet_interface=None,
+    ):
         self.enabled = wallet_peers is not None or (
             os.environ.get(
                 "ELECTRUM_LCC_EXPERIMENTAL_HIVE_PREFETCH"
@@ -112,6 +115,10 @@ class _LCCExperimentalHiveP2PPrefetch:
         self.pending = deque()
         self.pool = None
         self.retries = 0
+        self.bct_ready = 0
+        self.bct_failures = 0
+        self.wallet_interface = wallet_interface
+        self.bct_heights = set()
 
         if not self.enabled:
             return
@@ -120,12 +127,21 @@ class _LCCExperimentalHiveP2PPrefetch:
             tuple(wallet_peers) if wallet_peers is not None else self._laboratory_peers(chain_path)
         )
         self.pool = HiveBlockPeerPool(self.peers)
+        expected_parent = None
+        if wallet_interface is not None:
+            expected_parent = wallet_interface.blockchain.get_hash(start_height - 1)
+            self.bct_slots = asyncio.Semaphore(self.BCT_CONCURRENCY)
+            self.bct_locks = {}
 
         for offset, raw in enumerate(batch_headers):
             height = start_height + offset
             header = deserialize_header(raw, height)
+            linked = expected_parent is not None and header["prev_block_hash"] == expected_parent
+            expected_parent = hash_header(header) if linked else None
             if classify_header(height, header["version"], header["nonce"]) == "hive":
                 self.pending.append((height, header))
+                if linked:
+                    self.bct_heights.add(height)
 
     @staticmethod
     def _laboratory_peers(chain_path):
@@ -180,10 +196,47 @@ class _LCCExperimentalHiveP2PPrefetch:
 
         return tuple(peers)
 
+    async def _fetch(self, header):
+        block = await self.pool.fetch(header)
+        height = header["block_height"]
+        if height in self.bct_heights:
+            await self._prefetch_bct(height, block["structure"]["bct_reference"])
+        return block
+
+    async def _prefetch_bct(self, height, reference):
+        from aiorpcx.jsonrpc import CodeMessageError
+        from .interface import NetworkException
+        from .lcc_bct import BEE_GESTATION, BEE_LIFESPAN
+        from .lcc_bct_proof import BCTProofError, fetch_bct_inclusion_evidence
+
+        txid, bct_height = reference
+        age = height - bct_height
+        if bct_height <= 0 or not BEE_GESTATION <= age <= BEE_GESTATION + BEE_LIFESPAN:
+            return
+
+        interface = self.wallet_interface
+        # A per-reference lock avoids competing RPCs for the same BCT. The
+        # normal inclusion cache still validates the selected header hash.
+        lock = self.bct_locks.setdefault((txid.lower(), bct_height), asyncio.Lock())
+        async with lock, self.bct_slots:
+            if (
+                not interface.is_main_server()
+                or interface.blockchain is not interface.network.blockchain()
+            ):
+                return
+            try:
+                await fetch_bct_inclusion_evidence(
+                    interface=interface, network=interface.network, txid=txid, bct_height=bct_height,
+                )
+                self.bct_ready += 1
+            except (BCTProofError, CodeMessageError, NetworkException, OSError) as exc:
+                self.bct_failures += 1
+                interface.logger.debug("Could not prefetch BCT evidence for Hive block %d: %s", height, exc)
+
     def start(self):
         while self.pending and len(self.tasks) < self.WINDOW_SIZE:
             height, header = self.pending.popleft()
-            self.tasks[height] = (header, asyncio.create_task(self.pool.fetch(header)))
+            self.tasks[height] = (header, asyncio.create_task(self._fetch(header)))
 
     async def get(self, height):
         # The chain can already contain some of this batch's headers.
@@ -206,7 +259,7 @@ class _LCCExperimentalHiveP2PPrefetch:
         except (OSError, asyncio.TimeoutError, LCCP2PError):
             self.retries += 1
             await asyncio.sleep(0.3)
-            result = await self.pool.fetch(candidate)
+            result = await self._fetch(candidate)
         del self.tasks[height]
         self.start()
         return result
@@ -298,12 +351,13 @@ async def run_experimental_catchup(
             batch_reply, max_headers
         )
 
-        # Prefetch only P2P evidence, never header acceptance.
+        # Prefetch block and BCT evidence. Acceptance still runs in height order.
         prefetch = _LCCExperimentalHiveP2PPrefetch(
             batch_headers,
             start_height,
             interface.blockchain.path(),
             wallet_peers=wallet_peers,
+            wallet_interface=interface if wallet_preview else None,
         )
 
         height = start_height
@@ -511,12 +565,14 @@ async def run_experimental_catchup(
     interface.logger.warning(
         "LCC HIVE CATCHUP FINISHED: height=%d "
         "PoW=%d Hive=%d existing=%d "
-        "p2p_retries=%d headers_rpc=%.3fs elapsed=%.2fs",
+        "p2p_retries=%d bct_prefetched=%d bct_prefetch_errors=%d headers_rpc=%.3fs elapsed=%.2fs",
         interface.blockchain.height(),
         accepted_pow,
         accepted_hive,
         already_present,
         prefetch.retries,
+        prefetch.bct_ready,
+        prefetch.bct_failures,
         headers_rpc_seconds,
         loop.time() - started_at,
     )
