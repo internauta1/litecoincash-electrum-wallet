@@ -181,6 +181,7 @@ async def fetch_bct_inclusion_evidence(
     key = (txid, bct_height)
     cache = None
     experimental = os.environ.get("ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV") == "1"
+    from .lcc_experimental_hive_spv import wallet_hive_sync_enabled
 
     async with _branch_lock(network):
         chain = network.blockchain()
@@ -189,7 +190,7 @@ async def fetch_bct_inclusion_evidence(
             raise BCTProofError("BCT historical header unavailable")
         header_hash = hash_header(header)
         isolated = experimental and "beta2-hive-experimental-" in str(chain.path())
-        if isolated:
+        if isolated or wallet_hive_sync_enabled(network):
             cache = getattr(interface, "_lcc_bct_inclusion_cache", None)
             if cache is None:
                 cache = interface._lcc_bct_inclusion_cache = _BCTInclusionCache()

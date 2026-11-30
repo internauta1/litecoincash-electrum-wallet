@@ -1019,7 +1019,9 @@ class Blockchain(Logger):
         return total
 
 
-    def can_connect(self, header: Optional[dict], *, check_height: bool = True) -> bool:
+    def can_connect(
+        self, header: Optional[dict], *, check_height: bool = True, lcc_wallet_hive_sync: bool = False
+    ) -> bool:
         if header is None:
             return False
         height = header['block_height']
@@ -1072,11 +1074,13 @@ class Blockchain(Logger):
 
             else:
                 # LCC_EXPERIMENTAL_FIRST_HIVE_SPV_V2
-                # Experimental, explicitly enabled and
-                # restricted to an isolated test directory.
+                # The wallet preview validates the selected chain's next header.
+                # The legacy experimental flags remain scoped to lab profiles.
                 import os
 
-                if (
+                if lcc_wallet_hive_sync and not check_height:
+                    return False
+                if not lcc_wallet_hive_sync and (
                     os.environ.get(
                         "ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV"
                     ) != "1"
@@ -1091,7 +1095,8 @@ class Blockchain(Logger):
                 ) == 'hive':
                     # LCC_EXPERIMENTAL_HIVE_EPOCH_GATES_V1
                     if (
-                        height > FIRST_HIVE_BLOCK_HEIGHT + 2048
+                        not lcc_wallet_hive_sync
+                        and height > FIRST_HIVE_BLOCK_HEIGHT + 2048
                         and os.environ.get(
                             "ELECTRUM_LCC_EXPERIMENTAL_HIVE11_CONTINUATION"
                         ) != "1"
@@ -1099,7 +1104,8 @@ class Blockchain(Logger):
                         return False
 
                     if (
-                        height >= 2540160
+                        not lcc_wallet_hive_sync
+                        and height >= 2540160
                         and os.environ.get(
                             "ELECTRUM_LCC_EXPERIMENTAL_MINOTAURX_CONTINUATION"
                         ) != "1"
@@ -1121,7 +1127,7 @@ class Blockchain(Logger):
                 # Only on an isolated chain with all three opt-ins.
                 # Hive candidates still require a verified receipt.
                 if height >= 2540160:
-                    if (
+                    if not lcc_wallet_hive_sync and (
                         os.environ.get(
                             "ELECTRUM_LCC_EXPERIMENTAL_HIVE11_CONTINUATION"
                         ) != "1"
@@ -1147,10 +1153,10 @@ class Blockchain(Logger):
                 # original 2048-block laboratory window.
                 if height > FIRST_HIVE_BLOCK_HEIGHT + 2048:
                     if (
-                        os.environ.get(
+                        not lcc_wallet_hive_sync
+                        and os.environ.get(
                             "ELECTRUM_LCC_EXPERIMENTAL_HIVE11_CONTINUATION"
                         ) != "1"
-                        or height >= 2540160
                     ):
                         return False
 

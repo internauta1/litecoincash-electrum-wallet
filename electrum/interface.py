@@ -1491,15 +1491,16 @@ class Interface(Logger):
 
             return True
 
+        from .lcc_experimental_hive_spv import wallet_hive_sync_enabled
+        from .lcc_header_rules import FIRST_HIVE_BLOCK_HEIGHT, HIVE_ACTIVATION_HEIGHT
+
+        if height >= FIRST_HIVE_BLOCK_HEIGHT and wallet_hive_sync_enabled(self.network):
+            return await self._sync_wallet_hive_tip(height, header)
+
         async with self.network.bhi_lock:
             if self.blockchain.height() >= height and self.blockchain.check_header(header):
                 # another interface amended the blockchain
                 return False
-            from .lcc_header_rules import (
-                HIVE_ACTIVATION_HEIGHT,
-                FIRST_HIVE_BLOCK_HEIGHT,
-            )
-
             local_height = self.blockchain.height()
 
             import os
@@ -1606,7 +1607,7 @@ class Interface(Logger):
                 # The lock is released before the task can run.
                 # Header acceptance remains disabled.
 
-                if getattr(
+                if os.environ.get("ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV") == "1" and getattr(
                     self, "_lcc_hive_probe_height", None
                 ) != local_height + 1:
                     self._lcc_hive_probe_height = local_height + 1
@@ -1745,6 +1746,69 @@ class Interface(Logger):
             else:
                 await self.sync_until(height)
             return True
+
+    async def _sync_wallet_hive_tip(self, height: int, header: dict) -> bool:
+        """Extend the selected chain from a regular profile with explicit Hive opt-in."""
+        from .lcc_experimental_catchup import run_experimental_catchup
+        from .lcc_header_rules import FIRST_HIVE_BLOCK_HEIGHT
+        from .lcc_p2p_discovery import wallet_sync_peers
+
+        if not self.is_main_server():
+            return False
+
+        chain = self.blockchain
+        async with self.network.bhi_lock:
+            if chain is None or chain is not self.network.blockchain():
+                raise GracefulDisconnect("Selected blockchain changed before Hive sync")
+            if chain.parent is not None:
+                raise GracefulDisconnect("Experimental Hive sync requires the main local header chain")
+
+            local_height = chain.height()
+            if local_height >= height:
+                if chain.check_header(header):
+                    return False
+                raise GracefulDisconnect("Server reports a conflicting Hive chain")
+            if local_height < FIRST_HIVE_BLOCK_HEIGHT - 1:
+                await self.sync_until(local_height + 1, next_height=FIRST_HIVE_BLOCK_HEIGHT - 1)
+                if (
+                    self.blockchain is not chain
+                    or chain is not self.network.blockchain()
+                    or not self.is_main_server()
+                ):
+                    raise GracefulDisconnect("Selected blockchain changed before the Hive boundary")
+                if chain.height() != FIRST_HIVE_BLOCK_HEIGHT - 1:
+                    raise GracefulDisconnect("Could not validate the pre-Hive header history")
+
+        config = self.network.config
+        if config.NETWORK_PROXY_ENABLED:
+            raise GracefulDisconnect("Experimental Hive sync needs direct P2P connections")
+
+        try:
+            peers = await wallet_sync_peers(
+                server_host=self.host, configured_peers=config.LCC_HIVE_P2P_PEERS,
+            )
+            if not peers:
+                raise RuntimeError("No Hive P2P endpoint discovered")
+            while chain.height() < height:
+                previous_height = chain.height()
+                await run_experimental_catchup(
+                    self,
+                    start_height=previous_height + 1,
+                    max_headers=min(96, height - previous_height),
+                    wallet_peers=peers,
+                )
+                if chain.height() <= previous_height:
+                    raise RuntimeError("Hive sync made no validated progress")
+                util.trigger_callback("blockchain_updated")
+                util.trigger_callback("blockchain_tip_updated", chain.height())
+                self._blockchain_updated.set()
+                self._blockchain_updated.clear()
+        except Exception as exc:
+            raise GracefulDisconnect(f"Experimental Hive sync stopped: {exc}") from exc
+
+        if chain is not self.network.blockchain() or not chain.check_header(header):
+            raise GracefulDisconnect("Server's announced tip conflicts with the verified Hive chain")
+        return True
 
     async def sync_until(
         self,

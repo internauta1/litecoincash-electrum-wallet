@@ -1,5 +1,5 @@
 
-"""Isolated experimental LCC PoW/Hive header catchup.
+"""Experimental LCC PoW/Hive header catchup.
 
 Not a full-consensus validator. Never enabled by default.
 """
@@ -13,7 +13,9 @@ from .lcc_header_rules import (
     FIRST_HIVE_BLOCK_HEIGHT,
     classify_header,
 )
-from .lcc_experimental_hive_spv import accept_first_hive_spv
+from .lcc_experimental_hive_spv import (
+    accept_first_hive_spv, verify_wallet_hive_header_context, wallet_hive_sync_enabled,
+)
 from .lcc_p2p_blocks import HiveBlockPeerPool, LCCP2PError
 
 
@@ -98,11 +100,8 @@ class _LCCExperimentalHiveP2PPrefetch:
 
     WINDOW_SIZE = 6
 
-    def __init__(self, batch_headers, start_height, chain_path):
-        import ipaddress
-        from pathlib import Path
-
-        self.enabled = (
+    def __init__(self, batch_headers, start_height, chain_path, *, wallet_peers=None):
+        self.enabled = wallet_peers is not None or (
             os.environ.get(
                 "ELECTRUM_LCC_EXPERIMENTAL_HIVE_PREFETCH"
             ) == "1"
@@ -116,6 +115,22 @@ class _LCCExperimentalHiveP2PPrefetch:
 
         if not self.enabled:
             return
+
+        self.peers = (
+            tuple(wallet_peers) if wallet_peers is not None else self._laboratory_peers(chain_path)
+        )
+        self.pool = HiveBlockPeerPool(self.peers)
+
+        for offset, raw in enumerate(batch_headers):
+            height = start_height + offset
+            header = deserialize_header(raw, height)
+            if classify_header(height, header["version"], header["nonce"]) == "hive":
+                self.pending.append((height, header))
+
+    @staticmethod
+    def _laboratory_peers(chain_path):
+        import ipaddress
+        from pathlib import Path
 
         if os.environ.get(
             "ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV"
@@ -163,21 +178,7 @@ class _LCCExperimentalHiveP2PPrefetch:
             if peer not in peers:
                 peers.append(peer)
 
-        self.peers = tuple(peers)
-        self.pool = HiveBlockPeerPool(self.peers)
-
-        for offset, raw in enumerate(batch_headers):
-            height = start_height + offset
-            header = deserialize_header(raw, height)
-
-            kind = classify_header(
-                height,
-                header["version"],
-                header["nonce"],
-            )
-
-            if kind == "hive":
-                self.pending.append((height, header))
+        return tuple(peers)
 
     def start(self):
         while self.pending and len(self.tasks) < self.WINDOW_SIZE:
@@ -245,8 +246,18 @@ async def run_experimental_catchup(
     start_height,
     max_headers=96,
     max_seconds=70,
+    wallet_peers=None,
 ):
-    if os.environ.get(
+    wallet_preview = wallet_peers is not None
+    if wallet_preview:
+        if (
+            not wallet_peers
+            or not wallet_hive_sync_enabled(interface.network)
+            or interface.network.config.NETWORK_PROXY_ENABLED
+            or not interface.is_main_server()
+        ):
+            raise RuntimeError("Experimental wallet sync is unavailable on this interface")
+    elif os.environ.get(
         "ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV"
     ) != "1":
         raise RuntimeError("Experimental mode disabled")
@@ -255,10 +266,10 @@ async def run_experimental_catchup(
 
     if (
         chain is None
-        or "beta2-hive-experimental-" not in str(chain.path())
+        or (not wallet_preview and "beta2-hive-experimental-" not in str(chain.path()))
         or chain is not interface.network.blockchain()
     ):
-        raise RuntimeError("Not an isolated selected chain")
+        raise RuntimeError("Invalid chain for experimental catchup")
 
     loop = asyncio.get_running_loop()
     started_at = loop.time()
@@ -292,6 +303,7 @@ async def run_experimental_catchup(
             batch_headers,
             start_height,
             interface.blockchain.path(),
+            wallet_peers=wallet_peers,
         )
 
         height = start_height
@@ -304,7 +316,7 @@ async def run_experimental_catchup(
                 if loop.time() >= deadline:
                     break
 
-                if height > FIRST_HIVE_BLOCK_HEIGHT + 2048:
+                if not wallet_preview and height > FIRST_HIVE_BLOCK_HEIGHT + 2048:
                     # LCC_EXPERIMENTAL_POSTFORK_CATCHUP_V1
                     # Additional opt-in for MinotaurX/Hive 1.2.
                     if os.environ.get(
@@ -330,6 +342,9 @@ async def run_experimental_catchup(
                     candidate["nonce"],
                 )
 
+                if wallet_preview:
+                    verify_wallet_hive_header_context(candidate)
+
                 # Check ancestry and median-time-past
                 # against the current local historical branch.
                 _lcc_owner_here = (
@@ -347,7 +362,9 @@ async def run_experimental_catchup(
                 ):
                     chain = interface.blockchain
 
-                    if chain is not interface.network.blockchain():
+                    if chain is not interface.network.blockchain() or (
+                        wallet_preview and not interface.is_main_server()
+                    ):
                         raise RuntimeError("Selected chain changed")
 
                     current_height = chain.height()
@@ -407,13 +424,15 @@ async def run_experimental_catchup(
                     ):
                         chain = interface.blockchain
 
-                        if chain is not interface.network.blockchain():
+                        if chain is not interface.network.blockchain() or (
+                            wallet_preview and not interface.is_main_server()
+                        ):
                             raise RuntimeError(
                                 "Selected chain changed before PoW"
                             )
 
                         if chain.height() == height - 1:
-                            if not chain.can_connect(candidate):
+                            if not chain.can_connect(candidate, lcc_wallet_hive_sync=wallet_preview):
                                 raise RuntimeError(
                                     f"PoW/difficulty verification failed at {height}"
                                 )
@@ -449,7 +468,7 @@ async def run_experimental_catchup(
                         )
 
                     accepted = await accept_first_hive_spv(
-                        interface, result
+                        interface, result, wallet_preview=wallet_preview,
                     )
 
                     if not accepted:
@@ -459,8 +478,8 @@ async def run_experimental_catchup(
 
                     accepted_hive += 1
 
-                    interface.logger.warning(
-                        "LCC LAB CATCHUP: Hive %d accepted",
+                    interface.logger.info(
+                        "LCC HIVE CATCHUP: Hive %d accepted",
                         height,
                     )
 
@@ -473,7 +492,7 @@ async def run_experimental_catchup(
 
                 if total <= 5 or total % 10 == 0:
                     interface.logger.warning(
-                        "LCC LAB CATCHUP: height=%d "
+                        "LCC HIVE CATCHUP: height=%d "
                         "PoW=%d Hive=%d",
                         height,
                         accepted_pow,
@@ -484,13 +503,13 @@ async def run_experimental_catchup(
 
     except Exception:
         interface.logger.exception(
-            "LCC LAB CATCHUP FAILED at height %d",
+            "LCC HIVE CATCHUP FAILED at height %d",
             height,
         )
         raise
 
     interface.logger.warning(
-        "LCC LAB CATCHUP FINISHED: height=%d "
+        "LCC HIVE CATCHUP FINISHED: height=%d "
         "PoW=%d Hive=%d existing=%d "
         "p2p_retries=%d headers_rpc=%.3fs elapsed=%.2fs",
         interface.blockchain.height(),

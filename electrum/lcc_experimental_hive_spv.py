@@ -1,17 +1,43 @@
 
-"""Experimental first-Hive SPV acceptance.
+"""Experimental Hive SPV header acceptance.
 
 Never enabled by default. Not full consensus validation.
 """
 
 import os
+import time
 
+from . import constants
 from .blockchain import hash_header
-from .lcc_header_rules import FIRST_HIVE_BLOCK_HEIGHT
+from .lcc_header_rules import FIRST_HIVE_BLOCK_HEIGHT, MINOTAURX_ACTIVATION_HEIGHT
 
 
-async def accept_first_hive_spv(interface, result):
-    if os.environ.get(
+def wallet_hive_sync_enabled(network):
+    return not constants.net.TESTNET and getattr(
+        getattr(network, "config", None), "LCC_EXPERIMENTAL_HIVE_SYNC", False
+    )
+
+
+def verify_wallet_hive_header_context(candidate):
+    """Check the time and version bounds for mainnet's supported Hive eras."""
+    version = candidate["version"]
+    if candidate["block_height"] >= MINOTAURX_ACTIVATION_HEIGHT:
+        max_future_seconds = 90 * 5 * 60 // 20
+        if version >> 24 or ((version >> 16) & 0xff) not in (0, 1):
+            raise ValueError("Invalid post-MinotaurX block version")
+    else:
+        max_future_seconds = 2 * 60 * 60
+        if not 0x20000000 <= version < 0x80000000:
+            raise ValueError("Obsolete pre-MinotaurX block version")
+    if candidate["timestamp"] > time.time() + max_future_seconds:
+        raise ValueError("Block timestamp exceeds the permitted future time")
+
+
+async def accept_first_hive_spv(interface, result, *, wallet_preview=False):
+    if wallet_preview:
+        if not wallet_hive_sync_enabled(interface.network):
+            return False
+    elif os.environ.get(
         "ELECTRUM_LCC_EXPERIMENTAL_HIVE_SPV"
     ) != "1":
         return False
@@ -62,7 +88,9 @@ async def accept_first_hive_spv(interface, result):
                 "Blockchain changed during Hive verification"
             )
 
-        if "beta2-hive-experimental-" not in str(chain.path()):
+        if wallet_preview and not interface.is_main_server():
+            raise ValueError("Main interface changed during Hive verification")
+        if not wallet_preview and "beta2-hive-experimental-" not in str(chain.path()):
             raise ValueError(
                 "Experimental acceptance outside isolated directory"
             )
@@ -79,6 +107,20 @@ async def accept_first_hive_spv(interface, result):
                 "Hive candidate no longer extends selected chain"
             )
 
+        if wallet_preview:
+            from .lcc_hive_history import check_branch_anchor
+
+            if evidence.get("candidate_header_hash") != candidate_hash:
+                raise ValueError("Hive proof does not match the candidate header")
+            check_branch_anchor(
+                chain=chain,
+                candidate_header=candidate,
+                height=height,
+                parent_hash=evidence["parent_hash"],
+                bct_height=evidence["coinbase"]["bct_height"],
+                bct_header_hash=evidence["bct_header_hash"],
+            )
+
         receipt = (
             height,
             parent_hash,
@@ -88,7 +130,7 @@ async def accept_first_hive_spv(interface, result):
         chain._lcc_experimental_hive_receipt = receipt
 
         try:
-            if not chain.can_connect(candidate):
+            if not chain.can_connect(candidate, lcc_wallet_hive_sync=wallet_preview):
                 raise ValueError(
                     "Experimental Hive SPV gate rejected candidate"
                 )

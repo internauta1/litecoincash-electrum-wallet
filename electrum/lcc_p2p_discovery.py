@@ -4,6 +4,7 @@
 import asyncio
 import ipaddress
 import os
+import socket
 import time
 import struct
 
@@ -16,6 +17,44 @@ from .lcc_p2p_blocks import (
 
 NODE_NETWORK = 1
 NODE_WITNESS = 8
+MAINNET_DNS_SEED = "seeds.litecoinca.sh"
+
+
+async def wallet_sync_peers(*, server_host, configured_peers):
+    """Resolve a bounded set of P2P endpoints for the opt-in wallet."""
+    if configured_peers:
+        if not 1 <= len(configured_peers) <= 4:
+            raise ValueError("Configure up to four Hive P2P peers")
+        endpoints = []
+        for value in configured_peers:
+            if not isinstance(value, str):
+                raise ValueError("Invalid Hive P2P endpoint")
+            host, separator, port = value.rpartition(":")
+            if not separator or not port.isascii() or not port.isdecimal():
+                raise ValueError("Invalid Hive P2P endpoint")
+            port = int(port)
+            if not 1 <= port <= 65535:
+                raise ValueError("Invalid Hive P2P port")
+            address = ipaddress.ip_address(host.strip("[]"))
+            endpoints.append((str(address), port))
+        return tuple(dict.fromkeys(endpoints))
+
+    async def resolve_public(host):
+        try:
+            infos = await asyncio.wait_for(
+                asyncio.get_running_loop().getaddrinfo(host, DEFAULT_PORT, type=socket.SOCK_STREAM),
+                timeout=5,
+            )
+        except (OSError, asyncio.TimeoutError):
+            return []
+        return list(dict.fromkeys(
+            (info[4][0], DEFAULT_PORT)
+            for info in infos if ipaddress.ip_address(info[4][0]).is_global
+        ))
+
+    seed, server = await asyncio.gather(resolve_public(MAINNET_DNS_SEED), resolve_public(server_host))
+    # The ElectrumX host may also run a Litecoin Cash node on the normal P2P port.
+    return tuple(dict.fromkeys(seed[:3] + server[:3]))[:4]
 
 
 def _compact(data):
@@ -157,7 +196,7 @@ async def discover_mainnet_peers(limit=20, timeout=7):
     """
     configured = os.environ.get(
         "LCC_P2P_BOOTSTRAP",
-        "seeds.litecoinca.sh:62458",
+        f"{MAINNET_DNS_SEED}:{DEFAULT_PORT}",
     )
 
     host, separator, port_text = configured.rpartition(":")

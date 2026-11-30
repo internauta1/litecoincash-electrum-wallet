@@ -2543,6 +2543,14 @@ def add_network_options(parser):
     group.add_argument(
         "--skipmerklecheck", action="store_true", dest=SimpleConfig.NETWORK_SKIPMERKLECHECK.key(), default=None,
         help="Tolerate invalid merkle proofs from Electrum server")
+    group.add_argument(
+        "--experimental-hive-sync", action="store_true", default=None,
+        dest=SimpleConfig.LCC_EXPERIMENTAL_HIVE_SYNC.key(),
+        help="Enable experimental Litecoin Cash Hive header sync in this profile")
+    group.add_argument(
+        "--hive-p2p-peer", action="append", metavar="IP:PORT", default=None,
+        dest=SimpleConfig.LCC_HIVE_P2P_PEERS.key(),
+        help="Use an explicit Hive P2P peer instead of automatic discovery (repeat up to four times)")
 
 
 def add_global_options(parser, suppress=False):
