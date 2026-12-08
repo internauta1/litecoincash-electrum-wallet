@@ -39,7 +39,7 @@ from contextlib import nullcontext
 
 import aiorpcx
 from aiorpcx import ignore_after, NetAddress
-from aiohttp import ClientResponse
+from aiohttp import ClientError, ClientResponse
 
 from . import util
 from .util import (
@@ -349,6 +349,7 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
         self.daemon = daemon
 
         self.bc_mgr = BlockchainManager.from_config(self.config)
+        self.lcc_snapshot_progress = None
         self._blockchain_preferred_block = self.config.BLOCKCHAIN_PREFERRED_BLOCK  # type: Optional[Dict[str, Any]]
         if self._blockchain_preferred_block is None:
             self._set_preferred_chain(None)
@@ -1233,7 +1234,26 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
         self.logger.info('starting network')
         self._clear_addr_retry_times()
         self._init_parameters_from_config()
-        await self.taskgroup.spawn(self._run_new_interface(self.default_server))
+
+        async def start_sessions(group):
+            if (self.config.LCC_HEADER_SNAPSHOT and self.config.LCC_EXPERIMENTAL_HIVE_SYNC
+                    and not constants.net.TESTNET):
+                from .lcc_header_snapshot import install
+                retry_delay = 5
+                while True:
+                    try:
+                        await install(self)
+                        break
+                    except (OSError, ValueError, ClientError, asyncio.TimeoutError) as e:
+                        self.logger.warning("LCC header download failed: %r; retrying in %ds", e, retry_delay)
+                        self.lcc_snapshot_progress = -1
+                        util.trigger_callback('network_updated')
+                        await asyncio.sleep(retry_delay)
+                        retry_delay = min(60, retry_delay * 2)
+            await group.spawn(self._run_new_interface(self.default_server))
+            await group.spawn(self._maintain_sessions())
+            for job in self._jobs:
+                await group.spawn(job)
 
         async def main():
             self.logger.info(f"starting taskgroup ({hex(id(taskgroup))}).")
@@ -1241,8 +1261,7 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
                 # note: if a task finishes with CancelledError, that
                 # will NOT raise, and the group will keep the other tasks running
                 async with taskgroup as group:
-                    await group.spawn(self._maintain_sessions())
-                    [await group.spawn(job) for job in self._jobs]
+                    await group.spawn(start_sessions(group))
             except Exception as e:
                 self.logger.exception(f"taskgroup died ({hex(id(taskgroup))}).")
             finally:

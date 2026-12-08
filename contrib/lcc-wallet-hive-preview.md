@@ -1,5 +1,24 @@
 # Sincronização Hive em perfis normais
 
+## Pré-release 3 para Windows
+
+Extrai o ZIP da aplicação e abre `Iniciar Electrum-LCC.cmd`. Este atalho ativa
+o arranque rápido num perfil de testes guardado na pasta `test-profile`.
+No primeiro arranque com ligação à Internet, a carteira descarrega 336,4 MB
+do GitHub e instala os cabeçalhos até ao bloco 4.595.000. A extração precisa
+de cerca de 705 MB livres temporariamente, além da aplicação. As aberturas
+seguintes reutilizam o perfil. O pacote contém apenas cabeçalhos públicos.
+
+Esta pré-release confia no histórico cujo SHA-256 está fixado no código. A
+identidade do bloco de referência foi comparada com Chainz e com uma resposta
+`getheaders` da rede Litecoin Cash. O ponto de referência é
+`cce510bb7a3e01098b566776b27e436d04807aef64d4ebc6c8ec9106a53730dc`.
+O cliente verifica a integridade antes de instalar e aplica as verificações
+SPV experimentais aos blocos seguintes. A validação integral de consenso
+continua a exigir um nó Litecoin Cash Core. Um perfil que já tem cabeçalhos
+mantém o histórico existente. Para reproduzir com o código-fonte, usar
+`gui --experimental-hive-sync --lcc-header-snapshot` num perfil de testes vazio.
+
 A opção `--experimental-hive-sync` permite testar a continuação da sincronização em perfis mainnet normais. A carteira pode retomar os cabeçalhos já validados até à altura 1.565.611 e obter as provas Hive antes de acrescentar cada cabeçalho. A opção tem de ser dada no arranque da pré-visualização.
 
 ## Ensaio a partir do código-fonte

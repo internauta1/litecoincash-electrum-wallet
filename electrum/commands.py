@@ -2548,6 +2548,10 @@ def add_network_options(parser):
         dest=SimpleConfig.LCC_EXPERIMENTAL_HIVE_SYNC.key(),
         help="Enable experimental Litecoin Cash Hive header sync in this profile")
     group.add_argument(
+        "--lcc-header-snapshot", action="store_true", default=None,
+        dest=SimpleConfig.LCC_HEADER_SNAPSHOT.key(),
+        help="Start a fresh Hive preview profile with the authenticated mainnet header snapshot")
+    group.add_argument(
         "--hive-p2p-peer", action="append", metavar="IP:PORT", default=None,
         dest=SimpleConfig.LCC_HIVE_P2P_PEERS.key(),
         help="Use an explicit Hive P2P peer instead of automatic discovery (repeat up to four times)")

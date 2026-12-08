@@ -377,7 +377,7 @@ async def collect_hive_verified_components(
     )
 
     if (
-        crypto["bct_txid"] != evidence["bct"]["txid"]
+        crypto["bct_txid"].lower() != evidence["bct"]["txid"]
         or crypto["bct_height"] != coinbase["bct_height"]
         or crypto["bee_nonce"] != coinbase["bee_nonce"]
         or crypto["community_contribution"]

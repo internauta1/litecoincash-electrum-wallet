@@ -1183,6 +1183,15 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
             network_text = _("Offline")
             icon = read_QIcon("status_disconnected.png")
 
+        elif self.network.lcc_snapshot_progress is not None:
+            percent = self.network.lcc_snapshot_progress
+            if percent < 0:
+                network_text = _("Header download interrupted. Retrying…")
+            elif percent == 100:
+                network_text = _("Verifying downloaded block headers…")
+            else:
+                network_text = _("Downloading block headers… {}%").format(percent)
+            icon = read_QIcon("status_waiting.png")
         elif self.network.is_connected():
             server_height = self.network.get_server_height()
             server_lag = self.network.get_local_height() - server_height

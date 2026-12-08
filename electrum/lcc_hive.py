@@ -89,23 +89,23 @@ def verify_signature(signature, previous_hashes, expected_hash160):
     if len(signature) != 65 or len(expected_hash160) != 20:
         raise HiveProofError("Invalid signature or reward address")
 
-    if not 31 <= signature[0] <= 34:
-        raise HiveProofError("Invalid signature recovery byte")
+    # Match Litecoin Cash Core's CPubKey::RecoverCompact.
+    recovery_flags = signature[0] - 27
+    recovery_id = recovery_flags & 3
+    compressed = bool(recovery_flags & 4)
 
     digest = sha256d(previous_hash_message(previous_hashes))
 
     try:
         sig64 = signature[1:]
 
-        pubkey = ecc.ECPubkey.from_ecdsa_sig64(
-            sig64, signature[0] - 31, digest
-        )
+        pubkey = ecc.ECPubkey.from_ecdsa_sig64(sig64, recovery_id, digest)
 
         if not pubkey.ecdsa_verify(sig64, digest):
             raise HiveProofError("Invalid Hive ECDSA signature")
 
         recovered_hash160 = hash_160(
-            pubkey.get_public_key_bytes(compressed=True)
+            pubkey.get_public_key_bytes(compressed=compressed)
         )
 
     except HiveProofError:

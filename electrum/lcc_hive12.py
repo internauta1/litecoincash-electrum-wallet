@@ -65,9 +65,10 @@ def hive12_bee_hash(
     if not isinstance(bct_txid, str) or len(bct_txid) != 64:
         raise Hive12Error("Invalid BCT TXID")
 
-    if any(c not in "0123456789abcdef" for c in bct_txid):
-        raise Hive12Error("BCT TXID must be lowercase hexadecimal")
+    if any(c not in "0123456789abcdefABCDEF" for c in bct_txid):
+        raise Hive12Error("BCT TXID must be hexadecimal")
 
+    # Core hashes the TXID text exactly as it appears in the coinbase proof.
     if type(bee_nonce) is not int or not 0 <= bee_nonce <= 0xffffffff:
         raise Hive12Error("Invalid Bee nonce")
 
