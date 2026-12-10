@@ -715,7 +715,14 @@ def xor_bytes(a: bytes, b: bytes) -> bytes:
             .to_bytes(size, "big"))
 
 
+LCC_WINDOWS_HIVE_PREVIEW = (
+    sys.platform == 'win32' and getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS')
+    and (Path(sys._MEIPASS) / 'lcc_hive_preview').is_file()
+)
+
+
 def user_dir():
+    windows_folder = "Electrum-LCC-Preview" if LCC_WINDOWS_HIVE_PREVIEW else "Electrum-LCC"
     if "ELECTRUMLCC_DIR" in os.environ:
         return os.environ["ELECTRUMLCC_DIR"]
     elif 'ANDROID_DATA' in os.environ:
@@ -723,9 +730,9 @@ def user_dir():
     elif os.name == 'posix':
         return os.path.join(os.environ["HOME"], ".electrum-lcc")
     elif "APPDATA" in os.environ:
-        return os.path.join(os.environ["APPDATA"], "Electrum-LCC")
+        return os.path.join(os.environ["APPDATA"], windows_folder)
     elif "LOCALAPPDATA" in os.environ:
-        return os.path.join(os.environ["LOCALAPPDATA"], "Electrum-LCC")
+        return os.path.join(os.environ["LOCALAPPDATA"], windows_folder)
     else:
         #raise Exception("No home directory found in environment variables.")
         return

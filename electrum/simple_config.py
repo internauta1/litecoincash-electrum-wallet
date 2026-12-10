@@ -662,9 +662,10 @@ class SimpleConfig(Logger):
     NETWORK_NOONION = ConfigVar('noonion', default=False, type_=bool)
     NETWORK_OFFLINE = ConfigVar('offline', default=False, type_=bool)
     NETWORK_SKIPMERKLECHECK = ConfigVar('skipmerklecheck', default=False, type_=bool)
-    LCC_EXPERIMENTAL_HIVE_SYNC = ConfigVar('experimental_hive_sync', default=False, type_=bool)
-    LCC_HEADER_SNAPSHOT = ConfigVar('lcc_header_snapshot', default=False, type_=bool)
-    LCC_HIVE_P2P_PEERS = ConfigVar('hive_p2p_peers', default=None, type_=list)
+    LCC_EXPERIMENTAL_HIVE_SYNC = ConfigVar('experimental_hive_sync', default=util.LCC_WINDOWS_HIVE_PREVIEW, type_=bool)
+    LCC_HEADER_SNAPSHOT = ConfigVar('lcc_header_snapshot', default=util.LCC_WINDOWS_HIVE_PREVIEW, type_=bool)
+    LCC_HIVE_P2P_PEERS = ConfigVar('hive_p2p_peers', type_=list,
+                                   default=lambda config: ['162.55.170.105:62458'] if util.LCC_WINDOWS_HIVE_PREVIEW else None)
     NETWORK_SERVERFINGERPRINT = ConfigVar('serverfingerprint', default=None, type_=str)
     NETWORK_MAX_INCOMING_MSG_SIZE = ConfigVar('network_max_incoming_msg_size', default=8_100_000, type_=int)  # in bytes
         # ^ the default is chosen so that the largest consensus-valid tx fits in a JSON-RPC message.

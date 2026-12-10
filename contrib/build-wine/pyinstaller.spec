@@ -111,12 +111,15 @@ pyz = PYZ(a.pure)
 
 #####
 # "standalone" exe with all dependencies packed into it
+standalone_data = list(a.datas)
+if os.environ.get("LCC_WINDOWS_HIVE_PREVIEW") == "1":
+    standalone_data.append(('lcc_hive_preview', 'README.md', 'DATA'))
 
 exe_standalone = EXE(
     pyz,
     a.scripts,
     a.binaries,
-    a.datas,
+    standalone_data,
     name=os.path.join("build", "pyi.win32", PYPKG, f"{cmdline_name}.exe"),
     debug=False,
     strip=None,

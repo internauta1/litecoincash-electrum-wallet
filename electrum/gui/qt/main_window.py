@@ -1194,12 +1194,16 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
             icon = read_QIcon("status_waiting.png")
         elif self.network.is_connected():
             server_height = self.network.get_server_height()
-            server_lag = self.network.get_local_height() - server_height
+            local_height = self.network.get_local_height()
+            server_lag = local_height - server_height
             fork_str = "_fork" if len(self.network.get_blockchains())>1 else ""
             # Server height can be 0 after switching to a new server
             # until we get a headers subscription request response.
             # Display the synchronizing message in that case.
-            if not self.wallet.is_up_to_date() or server_height == 0:
+            if self.config.LCC_EXPERIMENTAL_HIVE_SYNC and server_height > max(0, local_height):
+                network_text = _("Synchronizing blocks: {} / {}").format(max(0, local_height), server_height)
+                icon = read_QIcon("status_waiting.png")
+            elif not self.wallet.is_up_to_date() or server_height == 0:
                 num_sent, num_answered = self.wallet.adb.get_history_sync_state_details()
                 network_text = ("{} ({}/{})"
                                 .format(_("Synchronizing..."), num_answered, num_sent))

@@ -11,7 +11,7 @@ on:
         required: true
         default: 'all'
         type: choice
-        options: [all, windows, macos, android, appimage, tarball]
+        options: [all, windows, windows-preview, windows-download-test, macos, android, appimage, tarball]
       android_arch:
         description: 'Android architecture (when running android)'
         required: false
@@ -32,7 +32,7 @@ env:
 jobs:
   windows:
     name: "build: Windows"
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'windows' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'windows' || inputs.target == 'windows-preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -54,12 +54,15 @@ jobs:
           key: wine-build-${{ hashFiles('contrib/make_libsecp256k1.sh', 'contrib/make_libusb.sh', 'contrib/make_zxing.sh', 'contrib/build-wine/**') }}
 
       - name: Build Windows binaries
+        env:
+          LCC_WINDOWS_HIVE_PREVIEW: ${{ inputs.target == 'windows-preview' && '1' || '0' }}
         run: ./contrib/build-wine/build.sh
 
       - name: List output
         run: ls -lah contrib/build-wine/dist/
 
       - name: Upload Windows artifacts
+        if: inputs.target != 'windows-preview'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: electrum-windows-${{ github.sha }}
@@ -67,6 +70,36 @@ jobs:
           retention-days: ${{ env.ARTIFACT_RETENTION }}
           if-no-files-found: error
           compression-level: 0
+
+      - name: Select standalone Windows preview
+        if: inputs.target == 'windows-preview'
+        shell: bash
+        run: |
+          set -eu
+          test "$GITHUB_REF_TYPE" = tag
+          cp "contrib/build-wine/dist/electrum-lcc-${GITHUB_REF_NAME#v}.exe" Electrum-LCC-Windows-x64.exe
+
+      - name: Upload standalone Windows preview
+        if: inputs.target == 'windows-preview'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: electrum-windows-preview-${{ github.sha }}
+          path: Electrum-LCC-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  windows-download-test:
+    name: Test public Windows download and mainnet sync
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows-download-test' && github.ref_type == 'tag'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - name: Install TLS roots for the independent tip check
+        run: python -m pip install certifi==2026.10.19
+      - name: Download the published executable and verify first launch
+        run: python contrib/test-lcc-windows-download.py
 
   macos:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'macos' }}

@@ -1,5 +1,21 @@
 # Sincronização Hive em perfis normais
 
+## Pré-release 4 para Windows
+
+Na página da versão, descarrega **Electrum-LCC-Windows-x64.exe**, abre-o com
+um duplo clique e segue o assistente para criar uma carteira de teste. A
+aplicação descarrega e verifica os cabeçalhos e mostra o progresso até à
+altura anunciada pelo servidor. Usa o mesmo executável para voltar a abrir
+a carteira. O perfil desta edição fica em `%APPDATA%\Electrum-LCC-Preview`.
+
+O teste `windows-download-test` do workflow `builds` descarrega o executável
+público da tag, confere o seu SHA-256 e abre a interface gráfica sem
+argumentos num perfil sem cabeçalhos. Usa uma carteira fictícia de leitura
+para simular o assistente inicial concluído. Compara o último cabeçalho com
+o do ElectrumX, reinicia a aplicação e verifica que o histórico foi
+descarregado uma única vez. Esta edição mantém as limitações da Preview 3
+na recuperação automática de reorganizações Hive.
+
 ## Pré-release 3 para Windows
 
 Extrai o ZIP da aplicação e abre `Iniciar Electrum-LCC.cmd`. Este atalho ativa
