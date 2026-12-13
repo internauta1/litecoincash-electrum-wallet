@@ -345,13 +345,16 @@ class KeystoreWizard(AbstractWizard):
         else:
             raise Exception(f'unknown seed variant {seed_variant}')
 
+        if seed_type == 'mweb':
+            return False, seed_type, _('Litecoin Cash does not support MWEB seeds.'), False
+
         # check if seed matches wallet type
         if wallet_type == '2fa' and not is_any_2fa_seed_type(seed_type):
             seed_valid = False
         elif wallet_type == 'standard' and is_any_2fa_seed_type(seed_type):
             # wizard will redirect
             seed_valid = self.supports_2fa()
-        elif wallet_type == 'standard' and seed_type not in ['old', 'standard', 'segwit', 'mweb', 'bip39', 'slip39']:
+        elif wallet_type == 'standard' and seed_type not in ['old', 'standard', 'segwit', 'bip39', 'slip39']:
             seed_valid = False
         elif wallet_type == 'multisig' and seed_type not in ['standard', 'segwit', 'bip39', 'slip39']:
             seed_valid = False
@@ -361,7 +364,7 @@ class KeystoreWizard(AbstractWizard):
         return seed_valid, seed_type, validation_message, can_passphrase
 
     def keystore_from_data(self, wallet_type: str, data: dict):
-        if data['keystore_type'] in ['createseed', 'mwebseed', 'haveseed'] and 'seed' in data:
+        if data['keystore_type'] in ['createseed', 'haveseed'] and 'seed' in data:
             seed_extension = data.get('seed_extra_words', '')
             if data['seed_variant'] == 'electrum':
                 for_multisig = wallet_type in ['multisig']
@@ -384,11 +387,8 @@ class KeystoreWizard(AbstractWizard):
                 return keystore.from_bip43_rootseed(root_seed, derivation=derivation, xtype=script)
             else:
                 raise Exception('Unsupported seed variant %s' % data['seed_variant'])
-        elif data['keystore_type'] in ['masterkey', 'masterkeymweb'] and 'master_key' in data:
-            k = keystore.from_master_key(data['master_key'])
-            if data['keystore_type'] == 'masterkeymweb':
-                k.set_xpub_xtype('mweb')
-            return k
+        elif data['keystore_type'] == 'masterkey' and 'master_key' in data:
+            return keystore.from_master_key(data['master_key'])
         elif data['keystore_type'] == 'hardware':
             return self.hw_keystore(data)
         else:
@@ -403,8 +403,6 @@ class KeystoreWizard(AbstractWizard):
             'xpub': data['master_key'],
             'label': data['label'],
             'soft_device_id': data['soft_device_id'],
-            'mweb_scan_secret': data['scan_secret'],
-            'mweb_spend_pubkey': data['spend_pubkey'],
         })
 
 
@@ -536,10 +534,8 @@ class NewWalletWizard(KeystoreWizard):
         t = wizard_data['keystore_type']
         return {
             'createseed': 'create_seed',
-            'mwebseed': 'create_seed',
             'haveseed': 'have_seed',
             'masterkey': 'have_master_key',
-            'masterkeymweb': 'have_master_key',
             'hardware': 'choose_hardware_device'
         }.get(t)
 
@@ -696,7 +692,7 @@ class NewWalletWizard(KeystoreWizard):
             if wallet_type == 'standard':
                 if isinstance(k, keystore.Xpub):  # has bip32 xpub
                     t1 = xpub_type(k.xpub)
-                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh', 'mweb']:  # disallow Ypub/Zpub
+                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh']:  # disallow Ypub/Zpub
                         validation_message = '%s: %s' % (_('Wrong key type'), t1)
                     else:
                         key_valid = True
@@ -754,9 +750,9 @@ class NewWalletWizard(KeystoreWizard):
                     #       In particular, bech32 addresses can be either all-lowercase or all-uppercase.
                     #       TODO we should normalize them, but it only makes sense if we also do a walletDB-upgrade.
                     addresses[addr] = {}
-        elif data['keystore_type'] in ['createseed', 'mwebseed', 'haveseed']:
+        elif data['keystore_type'] in ['createseed', 'haveseed']:
             seed_extension = data['seed_extra_words'] if data['seed_extend'] else ''
-            if data['seed_type'] in ['old', 'standard', 'segwit', 'mweb']:
+            if data['seed_type'] in ['old', 'standard', 'segwit']:
                 self._logger.debug('creating keystore from electrum seed')
                 k = keystore.from_seed(data['seed'], passphrase=seed_extension, for_multisig=data['wallet_type'] == 'multisig')
             elif data['seed_type'] in ['bip39', 'slip39']:
@@ -776,17 +772,15 @@ class NewWalletWizard(KeystoreWizard):
                 k = keystore.from_xprv(data['x1']['xprv'])
             else:
                 raise NotImplementedError('unsupported/unknown seed_type %s' % data['seed_type'])
-        elif data['keystore_type'] in ['masterkey', 'masterkeymweb']:
+        elif data['keystore_type'] == 'masterkey':
             k = keystore.from_master_key(data['master_key'])
-            if data['keystore_type'] == 'masterkeymweb':
-                k.set_xpub_xtype('mweb')
             if isinstance(k, keystore.Xpub):  # has xpub
                 t1 = xpub_type(k.xpub)
                 if data['wallet_type'] == 'multisig':
                     if t1 not in ['standard', 'p2wsh', 'p2wsh-p2sh']:
                         raise UserFacingException(_('Wrong key type {}').format(t1))
                 else:
-                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh', 'mweb']:
+                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh']:
                         raise UserFacingException(_('Wrong key type {}').format(t1))
             elif isinstance(k, keystore.Old_KeyStore):
                 pass
@@ -800,7 +794,7 @@ class NewWalletWizard(KeystoreWizard):
                     if t1 not in ['standard', 'p2wsh', 'p2wsh-p2sh']:
                         raise UserFacingException(_('Wrong key type {}').format(t1))
                 else:
-                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh', 'mweb']:
+                    if t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh']:
                         raise UserFacingException(_('Wrong key type {}').format(t1))
             else:
                 raise TypeError(f'unexpected keystore type: {type(k)}')
