@@ -94,6 +94,16 @@ class QEBitcoin(QObject):
         # looks okay
         return True
 
+    @pyqtSlot(str, result=str)
+    def defaultDerivationPath(self, script_type):
+        # Use the same network-specific paths as the desktop wizard.
+        if script_type == 'p2sh':
+            return "m/45'/0"
+        if script_type in ('p2wsh', 'p2wsh-p2sh'):
+            return keystore.purpose48_derivation(0, xtype=script_type)
+        purpose = {'p2pkh': 44, 'p2wpkh-p2sh': 49, 'p2wpkh': 84}.get(script_type)
+        return keystore.bip44_derivation(0, bip43_purpose=purpose) if purpose else ''
+
     @pyqtSlot(str, result=bool)
     def verifyDerivationPath(self, path):
         return is_bip32_derivation(path)

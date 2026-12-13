@@ -13,6 +13,8 @@ WizardComponent {
     valid: false
 
     function apply() {
+        delete wizard_data['private_key_list']
+        delete wizard_data['address_list']
         if (bitcoin.isAddressList(import_ta.text)) {
             wizard_data['address_list'] = import_ta.text
         } else if (bitcoin.isPrivateKeyList(import_ta.text)) {
@@ -31,7 +33,7 @@ WizardComponent {
         InfoTextArea {
             Layout.preferredWidth: parent.width
             backgroundColor: constants.darkerDialogBackground
-            text: qsTr('Enter a list of Bitcoin addresses (this will create a watching-only wallet), or a list of private keys.')
+            text: qsTr('Enter a list of Litecoin Cash (LCC) addresses (this will create a watch-only wallet), or a list of private keys.')
         }
 
         RowLayout {

@@ -360,7 +360,12 @@ class KeystoreWizardTestCase(WizardTestCase):
         myseed = 'bitter grass shiver impose acquire brush forget axis eager alone wine silver'
         wallet = restore_wallet_from_text(myseed, path=self.wallet_path, config=self.config)['wallet']
         self.assertTrue(wallet.db.get('lightning_xprv'))
-        lnworker = wallet.lnworker
+        # LCC does not start Lightning. Simulate legacy channels to retain
+        # coverage of the safeguards against removing a required keystore.
+        self.assertIsNone(wallet.lnworker)
+        self.assertFalse(wallet.can_have_lightning())
+        lnworker = wallet.lnworker = mock.Mock(channels={})
+        lnworker.swap_manager.get_pending_swaps.return_value = []
 
         class FakeChannel:
             def __init__(self, *, redeemed: bool):
@@ -372,13 +377,13 @@ class KeystoreWizardTestCase(WizardTestCase):
         # no channels
         self.assertFalse(wallet.lightning_needs_keystore())
         # channel not fully closed
-        lnworker._channels[bytes(32)] = FakeChannel(redeemed=False)
+        lnworker.channels[bytes(32)] = FakeChannel(redeemed=False)
         self.assertTrue(wallet.lightning_needs_keystore())
         with self.assertRaisesRegex(Exception, "needed by lightning"):
             wallet.disable_keystore(wallet.get_keystore())
         self.assertEqual(myseed, wallet.get_keystore().get_seed(None))
         # channel fully closed
-        lnworker._channels[bytes(32)] = FakeChannel(redeemed=True)
+        lnworker.channels[bytes(32)] = FakeChannel(redeemed=True)
         self.assertFalse(wallet.lightning_needs_keystore())
         # pending swap
         with mock.patch.object(lnworker.swap_manager, 'get_pending_swaps', return_value=[object()]):
@@ -685,7 +690,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
 
         wallet = self._set_password_and_check_address(
-            v=v, w=w, recv_addr="bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0",
+            v=v, w=w, recv_addr="lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy",
             password="1234", encrypt_file=True,
         )
         self.assertTrue(wallet.has_password())
@@ -707,7 +712,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
 
         wallet = self._set_password_and_check_address(
-            v=v, w=w, recv_addr="bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0",
+            v=v, w=w, recv_addr="lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy",
             password="1234", encrypt_file=False,
         )
         self.assertTrue(wallet.has_password())
@@ -734,7 +739,7 @@ class WalletWizardTestCase(WizardTestCase):
         self.assertEqual('confirm_seed', v.view)
 
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy")
 
     async def test_create_standard_wallet_createseed_passphrase(self):
         w = self._wizard_for(wallet_type='standard')
@@ -760,7 +765,7 @@ class WalletWizardTestCase(WizardTestCase):
         self.assertEqual('confirm_ext', v.view)
 
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qgvx24uzdv4mapfmtlu8azty5fxdcw9ghxu4pr4")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qgvx24uzdv4mapfmtlu8azty5fxdcw9gh5h7nm7")
 
     async def test_create_standard_wallet_haveseed_electrum_oldseed(self):
         w = self._wizard_for(wallet_type='standard')
@@ -776,7 +781,7 @@ class WalletWizardTestCase(WizardTestCase):
             'seed': 'powerful random nobody notice nothing important anyway look away hidden message over',
             'seed_type': 'old', 'seed_extend': False, 'seed_variant': 'electrum'})
         v = w.resolve_next(v.view, d)
-        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="1FJEEB8ihPMbzs2SkLmr37dHyRFzakqUmo")
+        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="CWm7oDUnaSL8tzvsS66mcdFKbYUQQpqMH7")
 
         self.assertIsInstance(wallet, Deterministic_Wallet)
         self.assertEqual(wallet.get_seed(password=None), 'powerful random nobody notice nothing important anyway look away hidden message over')
@@ -795,7 +800,7 @@ class WalletWizardTestCase(WizardTestCase):
             'seed': 'acb740e454c3134901d7c8f16497cc1c',
             'seed_type': 'old', 'seed_extend': False, 'seed_variant': 'electrum'})
         v = w.resolve_next(v.view, d)
-        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="1FJEEB8ihPMbzs2SkLmr37dHyRFzakqUmo")
+        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="CWm7oDUnaSL8tzvsS66mcdFKbYUQQpqMH7")
 
         self.assertIsInstance(wallet, Deterministic_Wallet)
         self.assertEqual(wallet.get_seed(password=None), 'powerful random nobody notice nothing important anyway look away hidden message over')
@@ -836,7 +841,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({'seed': '9dk', 'seed_type': 'segwit', 'seed_extend': False, 'seed_variant': 'electrum'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy")
 
     async def test_create_standard_wallet_haveseed_electrum_passphrase(self):
         w = self._wizard_for(wallet_type='standard')
@@ -854,7 +859,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({'seed_extra_words': UNICODE_HORROR})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qgvx24uzdv4mapfmtlu8azty5fxdcw9ghxu4pr4")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qgvx24uzdv4mapfmtlu8azty5fxdcw9gh5h7nm7")
 
     async def test_create_standard_wallet_have_master_key(self):
         w = self._wizard_for(wallet_type='standard')
@@ -870,7 +875,7 @@ class WalletWizardTestCase(WizardTestCase):
             'master_key': 'zpub6nAZodjgiMNf9zzX1pTqd6ZVX61ax8azhUDnWRumKVUr1VYATVoqAuqv3qKsb8WJXjxei4wei2p4vnMG9RnpKnen2kmgdhvZUmug2NnHNsr',
             'multisig_master_pubkey': 'zpub6nAZodjgiMNf9zzX1pTqd6ZVX61ax8azhUDnWRumKVUr1VYATVoqAuqv3qKsb8WJXjxei4wei2p4vnMG9RnpKnen2kmgdhvZUmug2NnHNsr'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy")
 
     async def test_create_standard_wallet_haveseed_bip39(self):
         w = self._wizard_for(wallet_type='standard')
@@ -889,7 +894,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({'script_type': 'p2wpkh', 'derivation_path': 'm/84h/0h/0h'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qcr8te4kr609gcawutmrza0j4xv80jy8zry3muh")
 
     async def test_create_standard_wallet_haveseed_bip39_passphrase(self):
         w = self._wizard_for(wallet_type='standard')
@@ -912,7 +917,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({'script_type': 'p2wpkh', 'derivation_path': 'm/84h/0h/0h'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qjc3dsy5wxaksae6zqmr3nwjsmuckwqca8flql3")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qjc3dsy5wxaksae6zqmr3nwjsmuckwqca4z5j86")
 
     async def test_create_standard_wallet_haveseed_slip39(self):
         w = self._wizard_for(wallet_type='standard')
@@ -941,7 +946,7 @@ class WalletWizardTestCase(WizardTestCase):
             'script_type': 'p2wpkh', 'derivation_path': 'm/84h/0h/0h',
             'multisig_master_pubkey': 'zpub6riQosasrLdM1rmmohyUHtseLYeCBKP55Xe1LTT7jyKFM6dMMZPYVx5ug6zH2gZ6XFGcUYubjbm43vXHecTzNmoMS3yfp6oeZT3GetsGFt4'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1q40ksvkl7wvc2l999ppl48swgt3rsl45ykyyrjn")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1q40ksvkl7wvc2l999ppl48swgt3rsl45yy0032c")
 
     async def test_create_standard_wallet_haveseed_slip39_passphrase(self):
         w = self._wizard_for(wallet_type='standard')
@@ -974,7 +979,7 @@ class WalletWizardTestCase(WizardTestCase):
             'script_type': 'p2wpkh', 'derivation_path': 'm/84h/0h/0h',
             'multisig_master_pubkey': 'zpub6s6A9ynh7TT1sPXmQyu8S6g7kxMF6iSZkM3NmgF4w7CtpsGgg56aouYSWHgAoMy186a8FRT8zkmhcwV5SWKFFQfMpvV8C9Ft4woWSzD5sXz'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qs2svwhfz47qv9qju2waa6prxzv5f522fc4p06t")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qs2svwhfz47qv9qju2waa6prxzv5f522f272azq")
 
     async def test_2fa_createseed(self):
         self.assertTrue(self.config.get('enable_plugin_trustedcoin'))
@@ -998,7 +1003,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
         self.assertEqual('trustedcoin_show_confirm_otp', v.view)
         v = w.resolve_next(v.view, d)
-        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfs522m94")
+        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfsqjpu8x")
 
         with self.subTest(msg="2fa wallet cannot enable/disable keystore"):
             for ks in wallet.get_keystores():
@@ -1034,7 +1039,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
         self.assertEqual('trustedcoin_show_confirm_otp', v.view)
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfs522m94")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfsqjpu8x")
 
     async def test_2fa_haveseed_disable2FA(self):
         self.assertTrue(self.config.get('enable_plugin_trustedcoin'))
@@ -1056,7 +1061,7 @@ class WalletWizardTestCase(WizardTestCase):
         self.assertEqual('trustedcoin_keep_disable', v.view)
         d.update({'trustedcoin_keepordisable': 'disable'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfs522m94")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfsqjpu8x")
 
     async def test_2fa_haveseed_passphrase(self):
         self.assertTrue(self.config.get('enable_plugin_trustedcoin'))
@@ -1085,7 +1090,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
         self.assertEqual('trustedcoin_show_confirm_otp', v.view)
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qcnu9ay4v3w0tawuxe6wlh6mh33rrpauqnufdgkxx7we8vpx3e6wqa25qud")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qcnu9ay4v3w0tawuxe6wlh6mh33rrpauqnufdgkxx7we8vpx3e6wqfjl877")
 
     async def test_2fa_haveseed_redirected_from_standard(self):
         w = self._wizard_for(wallet_type='standard')
@@ -1112,7 +1117,7 @@ class WalletWizardTestCase(WizardTestCase):
         v = w.resolve_next(v.view, d)
         self.assertEqual('trustedcoin_show_confirm_otp', v.view)
         v = w.resolve_next(v.view, d)
-        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfs522m94")
+        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qnf5qafvpx0afk47433j3tt30pqkxp5wa263m77wt0pvyqq67rmfsqjpu8x")
         self.assertEqual('2fa', wallet.wallet_type)
 
     async def test_2fa_haveseed_redirected_from_standard_passphrase(self):
@@ -1135,7 +1140,7 @@ class WalletWizardTestCase(WizardTestCase):
         self.assertEqual('trustedcoin_keep_disable', v.view)
         d.update({'trustedcoin_keepordisable': 'disable'})
         v = w.resolve_next(v.view, d)
-        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qcnu9ay4v3w0tawuxe6wlh6mh33rrpauqnufdgkxx7we8vpx3e6wqa25qud")
+        wallet = self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qcnu9ay4v3w0tawuxe6wlh6mh33rrpauqnufdgkxx7we8vpx3e6wqfjl877")
         self.assertEqual('2fa', wallet.wallet_type)
 
     async def test_create_standard_wallet_trezor(self):
@@ -1178,7 +1183,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         self.assertTrue(os.path.exists(wallet_path))
         wallet = Daemon._load_wallet(wallet_path, password=d['password'], config=self.config)
-        self.assertEqual("bc1q7ltf4aq95rj695fu5aaa5mx5m9p55xyr2fy6y0", wallet.get_receiving_addresses()[0])
+        self.assertEqual("lcc1q7ltf4aq95rj695fu5aaa5mx5m9p55xyrcz0guy", wallet.get_receiving_addresses()[0])
         self.assertTrue(wallet.has_password())
         self.assertTrue(wallet.has_storage_encryption())
 
@@ -1240,7 +1245,7 @@ class WalletWizardTestCase(WizardTestCase):
 
         d['multisig_cosigner_data']['2'].update({'master_key': 'Zpub6y4evsU8HJw2d7ZH8QNyC6UKWHyxinAuQKkD6btsEZMbamy96UnefnM4sZp2K38rdiUssEhNq9TBpJ8Bh1GZCGTFpnYz8jM9pAdS6vk5VQs'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qg39tkymxwq4tn2ly6c3lmnyvsy94jyw52rdvfqkzdv2slvlj9xcsfy63vc")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qg39tkymxwq4tn2ly6c3lmnyvsy94jyw52rdvfqkzdv2slvlj9xcsau3kwt")
 
     async def test_create_multisig_wallet_3of6_haveseed_passphrase__cs2hasbip39__cs3zpub__cs4trezor__cs5seedandpassphrase__cs6zprv(self):
         w = self._wizard_for(wallet_type='multisig')
@@ -1353,7 +1358,7 @@ class WalletWizardTestCase(WizardTestCase):
         d['multisig_cosigner_data']['6'].update({
             'master_key': 'ZprvAjWENdvYc1Ctvppxm4Z67U4EoiDy5VXKNvWmVAZshy7UjgKggu1UcAH7MqRqTaHVunuEPZ7o51wCrsZnJXPJtzHnAoxNmMLWFMHC7uvUN5P'})
         v = w.resolve_next(v.view, d)
-        self._set_password_and_check_address(v=v, w=w, recv_addr="bc1qtuzp7rectyjquax5c3p80eletswhp6cxslye749l47h4m9x92hzs6cmymy")
+        self._set_password_and_check_address(v=v, w=w, recv_addr="lcc1qtuzp7rectyjquax5c3p80eletswhp6cxslye749l47h4m9x92hzswqsreh")
 
     async def test_create_imported_wallet_from_addresses(self):
         w = self._wizard_for(wallet_type='imported')
@@ -1363,19 +1368,19 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({
             'address_list':
-                '14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG\n'
-                '35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT\n'
-                'BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4\n'
-                'bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kt5nd6y\n'})
+                'CL9VzrGtdFmoeLGcQfj7WSjgVvL4Y4UZ7N\n'
+                'MBmyiC29MUQSfPC2gKtdrazbSWHvGqJCnU\n'
+                'LCC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K7VZRN7\n'
+                'lcc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kwj8tlx\n'})
         v = w.resolve_next(v.view, d)
         wallet = self._set_password_and_check_address(v=v, w=w, recv_addr=None)
         self.assertEqual(
             set(wallet.get_receiving_addresses()),
             {
-                "14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG",
-                "35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT",
-                "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",  # TODO normalize to lowercase?
-                "bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kt5nd6y",
+                "CL9VzrGtdFmoeLGcQfj7WSjgVvL4Y4UZ7N",
+                "MBmyiC29MUQSfPC2gKtdrazbSWHvGqJCnU",
+                "LCC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K7VZRN7",  # TODO normalize to lowercase?
+                "lcc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kwj8tlx",
             },
         )
 
@@ -1388,12 +1393,11 @@ class WalletWizardTestCase(WizardTestCase):
         d.update({
             'address_list':
                 'garbagegarbage\n'
-                '35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT\n'
+                'MBmyiC29MUQSfPC2gKtdrazbSWHvGqJCnU\n'
         })
         v = w.resolve_next(v.view, d)
-        with self.assertRaises(AssertionError) as ctx:
-            wallet = self._set_password_and_check_address(v=v, w=w, recv_addr=None)
-        self.assertTrue("expected bitcoin addr" in ctx.exception.args[0])
+        with self.assertRaisesRegex(util.UserFacingException, "Invalid Litecoin Cash address list"):
+            self._set_password_and_check_address(v=v, w=w, recv_addr=None)
 
     async def test_create_imported_wallet_from_wif_keys(self):
         w = self._wizard_for(wallet_type='imported')
@@ -1403,14 +1407,14 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({
             'private_key_list':
-                'p2wpkh:L1cgMEnShp73r9iCukoPE3MogLeueNYRD9JVsfT1zVHyPBR3KqBY\n'
-                'p2pkh:KyQ2voUQj71P6E9KyDFqQoYMMm3yKKAPMKbfqZccib6xWxbWHCex\n'
-                'p2pkh:5JuecQZ1nH4VCQRQJTQjB4yu93BU6NmnAkDoGRdHX2PyH2E8QVX\n'})
+                'p2wpkh:T7Swnz5d7C5eczM5TPkFSPuBdCJDiTZK2MCkjU5ZZTU8u4z4cHWn\n'
+                'p2pkh:T5EJNYmb8Uyys4nCWrChdA5jJchHPQBHAXVvhNFAHZH82rB56iUZ\n'
+                'p2pkh:6vDP5Y6YghXMfnKFpHCgxTm56WjwJBDowRcxyceKEUiaxnvsLgh\n'})
         v = w.resolve_next(v.view, d)
         wallet = self._set_password_and_check_address(v=v, w=w, recv_addr=None)
         self.assertEqual(
             set(wallet.get_receiving_addresses()),
-            {"bc1qq2tmmcngng78nllq2pvrkchcdukemtj56uyue0", "1LNvv5h6QHoYv1nJcqrp13T2TBkD2sUGn1", "1FJEEB8ihPMbzs2SkLmr37dHyRFzakqUmo"},
+            {"lcc1qq2tmmcngng78nllq2pvrkchcdukemtj5gh0wpy", "CbqpV83AHLn5p9gjJbBjaZ545JxcyWHFA3", "CWm7oDUnaSL8tzvsS66mcdFKbYUQQpqMH7"},
         )
         self.assertFalse(wallet.can_enable_disable_keystore(wallet.keystore))
 
@@ -1422,8 +1426,8 @@ class WalletWizardTestCase(WizardTestCase):
 
         d.update({
             'private_key_list':
-                'p2wpkh:L1cgMEnShp73r9iCukoPE3MogLeueNYRD9JVsfT1zVHyPBR3KqBY\n'
-                'p2wsh:KyQ2voUQj71P6E9KyDFqQoYMMm3yKKAPMKbfqZccib6xWxbWHCex\n'})
+                'p2wpkh:T7Swnz5d7C5eczM5TPkFSPuBdCJDiTZK2MCkjU5ZZTU8u4z4cHWn\n'
+                'p2wsh:T5EJNYmb8Uyys4nCWrChdA5jJchHPQBHAXVvhNFAHZH82rB56iUZ\n'})
         v = w.resolve_next(v.view, d)
         with self.assertRaises(util.UserFacingException) as ctx:
             self._set_password_and_check_address(v=v, w=w, recv_addr=None)

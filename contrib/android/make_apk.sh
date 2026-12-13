@@ -92,7 +92,6 @@ fi
 
 if [[ "$2" == "all" ]] ; then
     # build all apks
-    # FIXME failures are not propagated out: we should fail the script if any arch build fails
     export APP_ANDROID_ARCHS=armeabi-v7a
     export APP_ANDROID_NUMERIC_VERSION=$("$CONTRIB_ANDROID"/get_apk_versioncode.py "$APP_ANDROID_ARCHS")
     make $TARGET

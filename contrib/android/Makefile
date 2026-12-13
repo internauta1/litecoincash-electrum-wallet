@@ -20,21 +20,15 @@ export BUILD_DATE         := $(shell LC_ALL=C TZ=UTC date +'%b %e %Y' -d @$(SOUR
 export BUILD_TIME         := $(shell LC_ALL=C TZ=UTC date +'%H:%M:%S' -d @$(SOURCE_DATE_EPOCH))
 
 
-.PHONY: apk clean
+.PHONY: apk release prepare clean
 
 prepare:
 	# running pre build setup
 	# copy electrum to main.py
 	@cp buildozer_$(ELEC_APK_GUI).spec ../../buildozer.spec
 	@cp ../../run_electrum ../../main.py
-apk:
-	@make prepare
-	@-cd ../..; buildozer android debug
-	@make clean
-release:
-	@make prepare
-	@-cd ../..; buildozer android release
-	@make clean
+apk release: prepare
+	@trap '$(MAKE) clean' EXIT; (cd ../.. && buildozer android $(if $(filter apk,$@),debug,release))
 clean:
 	# Cleaning up
 	# rename main.py to electrum
