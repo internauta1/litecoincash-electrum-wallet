@@ -71,8 +71,8 @@ in such a case, worth a try clearing it.
 ### How do I deploy on connected phone for quick testing?
 Assuming `adb` is installed:
 ```
-$ adb -d install -r dist/Electrum-LTC-*-arm64-v8a-debug.apk
-$ adb shell monkey -p com.litecoin.electrum 1
+$ adb -d install -r dist/Electrum-LCC-*-arm64-v8a-debug.apk
+$ adb shell monkey -p com.litecoincash.electrum 1
 ```
 Note `adb install` can take a `--user {userId}` option to install the app for a specific profile.
 Without that, the default is to install to *all* profiles.
@@ -99,7 +99,7 @@ adb logcat | grep python
 ```
 Better `grep` but fragile because of `cut`:
 ```
-adb logcat | grep -F "`adb shell ps | grep com.litecoin.electrum | cut -c14-19`"
+adb logcat | grep -F "`adb shell ps | grep com.litecoincash.electrum | cut -c14-19`"
 ```
 
 
@@ -142,18 +142,18 @@ of Android does not let you access the internal storage of an app without root.
 To pull a file:
 ```
 $ adb shell
-adb$ run-as com.litecoin.electrum ls /data/data/com.litecoin.electrum/files/data
+adb$ run-as com.litecoincash.electrum ls /data/data/com.litecoincash.electrum/files/data
 adb$ exit
-$ adb exec-out run-as com.litecoin.electrum cat /data/data/com.litecoin.electrum/files/data/wallets/my_wallet > my_wallet
+$ adb exec-out run-as com.litecoincash.electrum cat /data/data/com.litecoincash.electrum/files/data/wallets/my_wallet > my_wallet
 ```
 To push a file:
 ```
 $ adb push ~/wspace/tmp/my_wallet /data/local/tmp
 $ adb shell
 adb$ ls -la /data/local/tmp
-adb$ run-as com.litecoin.testnet.electrum cp /data/local/tmp/my_wallet /data/data/com.litecoin.testnet.electrum/files/data/testnet/wallets/
-adb$ run-as com.litecoin.testnet.electrum chmod -R 700 /data/data/com.litecoin.testnet.electrum/files/data/testnet/wallets
-adb$ run-as com.litecoin.testnet.electrum chmod -R u-x,u+X /data/data/com.litecoin.testnet.electrum/files/data/testnet/wallets
+adb$ run-as com.litecoincash.testnet.electrum cp /data/local/tmp/my_wallet /data/data/com.litecoincash.testnet.electrum/files/data/testnet/wallets/
+adb$ run-as com.litecoincash.testnet.electrum chmod -R 700 /data/data/com.litecoincash.testnet.electrum/files/data/testnet/wallets
+adb$ run-as com.litecoincash.testnet.electrum chmod -R u-x,u+X /data/data/com.litecoincash.testnet.electrum/files/data/testnet/wallets
 adb$ rm /data/local/tmp/my_wallet
 ```
 

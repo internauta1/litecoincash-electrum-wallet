@@ -76,8 +76,13 @@ jobs:
         shell: bash
         run: |
           set -eu
-          test "$GITHUB_REF_TYPE" = tag
-          cp "contrib/build-wine/dist/electrum-lcc-${GITHUB_REF_NAME#v}.exe" Electrum-LCC-Windows-x64.exe
+          # Branch tests use the same version as build-electrum-git.sh.
+          # Tagged builds must still match the requested tag exactly.
+          version="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            version=$(git describe --tags --always "$GITHUB_SHA")
+          fi
+          cp "contrib/build-wine/dist/electrum-lcc-${version#v}.exe" Electrum-LCC-Windows-x64.exe
 
       - name: Upload standalone Windows preview
         if: inputs.target == 'windows-preview'

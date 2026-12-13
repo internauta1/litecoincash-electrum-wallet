@@ -6,7 +6,7 @@ import QtQuick.Controls.Material
 Pane {
     objectName: 'About'
 
-    property string title: qsTr("About Electrum")
+    property string title: qsTr("About Electrum-LCC")
 
     Flickable {
         anchors.fill: parent
@@ -72,7 +72,7 @@ Pane {
                 Layout.alignment: Qt.AlignRight
             }
             Label {
-                text: '<a href="https://ltc-electrum.github.io">https://ltc-electrum.github.io</a>'
+                text: '<a href="https://github.com/internauta1/litecoincash-electrum-wallet">Electrum-LCC</a>'
                 textFormat: Text.RichText
                 onLinkActivated: Qt.openUrlExternally(link)
             }
