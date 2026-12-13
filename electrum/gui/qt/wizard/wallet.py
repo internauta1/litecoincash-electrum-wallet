@@ -40,9 +40,9 @@ if TYPE_CHECKING:
 
 WIF_HELP_TEXT = (_('WIF keys are typed in Electrum, based on script type.') + '\n\n' +
                  _('A few examples') + ':\n' +
-                 'p2pkh:KxZcY47uGp9a...       \t-> 1DckmggQM...\n' +
-                 'p2wpkh-p2sh:KxZcY47uGp9a... \t-> 3NhNeZQXF...\n' +
-                 'p2wpkh:KxZcY47uGp9a...      \t-> bc1q3fjfk...')
+                 'p2pkh:T33z59...       \t-> CN2Uzaq6...\n' +
+                 'p2wpkh-p2sh:T33z59... \t-> MAVykrWe...\n' +
+                 'p2wpkh:T33z59...      \t-> lcc1q85p...')
 
 MSG_HW_STORAGE_ENCRYPTION = _("Set wallet file encryption.") + '\n'\
                           + _("Your wallet file does not contain secrets, mostly just metadata. ") \
@@ -415,7 +415,6 @@ class WCKeystoreType(WalletWizardComponent):
             ChoiceItem(key='createseed', label=_('Create a new seed')),
             ChoiceItem(key='haveseed', label=_('I already have a seed')),
             ChoiceItem(key='masterkey', label=_('Use a master key')),
-            ChoiceItem(key='hardware', label=_('Use a hardware device')),
         ]
         self.choice_w = ChoiceWidget(message=message, choices=choices)
         self.layout().addWidget(self.choice_w)
@@ -778,7 +777,6 @@ class WCCosignerKeystore(WalletWizardComponent):
         choices = [
             ChoiceItem(key='masterkey', label=_('Enter cosigner key')),
             ChoiceItem(key='haveseed', label=_('Enter cosigner seed')),
-            ChoiceItem(key='hardware', label=_('Cosign with hardware device')),
         ]
 
         self.choice_w = ChoiceWidget(message=message, choices=choices)
@@ -979,6 +977,8 @@ class WCImport(WalletWizardComponent):
 
     def apply(self):
         text = self.keys_widget.get_text()
+        self.wizard_data.pop('private_key_list', None)
+        self.wizard_data.pop('address_list', None)
         if keystore.is_address_list(text):
             self.wizard_data['address_list'] = text
         elif keystore.is_private_key_list(text):

@@ -702,7 +702,7 @@ class NewWalletWizard(KeystoreWizard):
                     self._logger.error(f"unexpected keystore type: {type(keystore)}")
             elif wallet_type == 'multisig':
                 if not isinstance(k, keystore.Xpub):  # old mpk?
-                    validation_message = '%s: %s' % (_('Wrong key type'), "not bip32")
+                    return False, '%s: %s' % (_('Wrong key type'), "not bip32")
                 t1 = xpub_type(k.xpub)
                 if t1 not in ['standard', 'p2wsh', 'p2wsh-p2sh']:  # disallow ypub/zpub
                     validation_message = '%s: %s' % (_('Wrong key type'), t1)
@@ -732,8 +732,9 @@ class NewWalletWizard(KeystoreWizard):
             if 'private_key_list' in data:
                 k = keystore.Imported_KeyStore({})
                 keys = keystore.get_private_keys(data['private_key_list'])
+                if not keys:
+                    raise UserFacingException(_('Invalid Litecoin Cash private key list.'))
                 for pk in keys:
-                    assert bitcoin.is_private_key(pk)
                     try:
                         txin_type, pubkey = k.import_privkey(pk, None)
                     except NotImplementedError as e:
@@ -742,14 +743,14 @@ class NewWalletWizard(KeystoreWizard):
                         ) from e
                     addr = bitcoin.pubkey_to_address(txin_type, pubkey)
                     addresses[addr] = {'type': txin_type, 'pubkey': pubkey}
-            elif 'address_list' in data:
+            elif keystore.is_address_list(data.get('address_list', '')):
                 for addr in data['address_list'].split():
-                    assert isinstance(addr, str)
-                    assert bitcoin.is_address(addr), f"expected bitcoin addr. got {addr[:5] + '..' + addr[-2:]}"
                     # note: we do not normalize addresses. :/
                     #       In particular, bech32 addresses can be either all-lowercase or all-uppercase.
                     #       TODO we should normalize them, but it only makes sense if we also do a walletDB-upgrade.
                     addresses[addr] = {}
+            else:
+                raise UserFacingException(_('Invalid Litecoin Cash address list.'))
         elif data['keystore_type'] in ['createseed', 'haveseed']:
             seed_extension = data['seed_extra_words'] if data['seed_extend'] else ''
             if data['seed_type'] in ['old', 'standard', 'segwit']:

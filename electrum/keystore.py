@@ -1195,7 +1195,7 @@ def is_old_mpk(mpk: str) -> bool:
 
 def is_address_list(text: str) -> bool:
     parts = text.split()
-    return bool(parts) and all(bitcoin.is_address(x) for x in parts)
+    return bool(parts) and all(bitcoin.is_segwit_address(x) or bitcoin.is_b58_address(x) for x in parts)
 
 
 def get_private_keys(text: str, *, allow_spaces_inside_key=True, raise_on_error=False) -> Sequence[str]:

@@ -649,6 +649,9 @@ def serialize_privkey(secret: bytes, compressed: bool, txin_type: str, *,
     secret = ecc.ECPrivkey.normalize_secret_bytes(secret)
     if internal_use:
         prefix = bytes([(WIF_SCRIPT_TYPES[txin_type] + constants.net.WIF_PREFIX) & 255])
+    elif constants.net is constants.BitcoinMainnet:
+        # LCC Core uses 0xb0. The script type is already supplied before ':'.
+        prefix = bytes([constants.net.WIF_PREFIX])
     else:
         prefix = bytes([(WIF_SCRIPT_TYPES['p2pkh'] + constants.net.WIF_PREFIX) & 255])
     suffix = b'\01' if compressed else b''
@@ -675,7 +678,11 @@ def deserialize_privkey(key: str) -> Tuple[str, bytes, bool]:
         neutered_privkey = str(key)[:3] + '..' + str(key)[-2:]
         raise BaseDecodeError(f"cannot deserialize privkey {neutered_privkey}") from e
 
-    if txin_type is None:
+    if constants.net is constants.BitcoinMainnet and vch[:1] == bytes([constants.net.WIF_PREFIX]):
+        # A plain Core WIF has no script-type tag. Keep accepting the previous
+        # Electrum-LCC exports and internal encodings in the branches below.
+        txin_type = txin_type or 'p2pkh'
+    elif txin_type is None:
         # keys exported in version 3.0.x encoded script type in first byte
         prefix_value = vch[0] - constants.net.WIF_PREFIX
         try:
