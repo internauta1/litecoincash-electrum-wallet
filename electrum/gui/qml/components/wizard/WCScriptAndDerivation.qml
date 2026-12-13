@@ -25,28 +25,11 @@ WizardComponent {
         }
     }
 
-    function getScriptTypePurposeDict() {
-        return {
-            'p2pkh': 44,
-            'p2wpkh-p2sh': 49,
-            'p2wpkh': 84
-        }
-    }
-
-    function getMultisigScriptTypePurposeDict() {
-        return {
-            'p2sh': 45,
-            'p2wsh-p2sh': 48,
-            'p2wsh': 48
-        }
-    }
-
     function validate() {
         valid = false
         validationtext.text = ''
 
-        var p = isMultisig ? getMultisigScriptTypePurposeDict() : getScriptTypePurposeDict()
-        if (!scripttypegroup.checkedButton.scripttype in p)
+        if (!scripttypegroup.checkedButton || !scripttypegroup.checkedButton.enabled)
             return
         if (!bitcoin.verifyDerivationPath(derivationpathtext.text)) {
             validationtext.text = qsTr('Invalid derivation path')
@@ -67,20 +50,9 @@ WizardComponent {
     }
 
     function setDerivationPath() {
-        var p = isMultisig ? getMultisigScriptTypePurposeDict() : getScriptTypePurposeDict()
-        var scripttype = scripttypegroup.checkedButton.scripttype
-        if (isMultisig) {
-            if (scripttype == 'p2sh')
-                derivationpathtext.text = "m/" + p[scripttype] + "'/0"
-            else
-                derivationpathtext.text = "m/" + p[scripttype] + "'/"
-                + (Network.isTestNet ? 1 : 0) + "'/0'/"
-                + (scripttype == 'p2wsh' ? 2 : 1) + "'"
-        } else {
-            derivationpathtext.text =
-                "m/" + p[scripttypegroup.checkedButton.scripttype] + "'/"
-                + (Network.isTestNet ? 1 : 0) + "'/0'"
-        }
+        if (!scripttypegroup.checkedButton)
+            return
+        derivationpathtext.text = bitcoin.defaultDerivationPath(scripttypegroup.checkedButton.scripttype)
     }
 
     ButtonGroup {

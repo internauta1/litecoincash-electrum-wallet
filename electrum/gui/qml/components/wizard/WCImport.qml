@@ -13,6 +13,8 @@ WizardComponent {
     valid: false
 
     function apply() {
+        delete wizard_data['private_key_list']
+        delete wizard_data['address_list']
         if (bitcoin.isAddressList(import_ta.text)) {
             wizard_data['address_list'] = import_ta.text
         } else if (bitcoin.isPrivateKeyList(import_ta.text)) {

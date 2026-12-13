@@ -323,7 +323,9 @@ class SeedWidget(QWidget):
             valid = self.is_seed(s)
             t = calc_seed_type(s)
             label = _('Seed Type') + ': ' + t if t else ''
-            if t and not valid:  # electrum seed, but does not conform to dialog rules
+            if t == 'mweb' and not valid:
+                self.seed_warning.setText(_('Litecoin Cash does not support MWEB seeds.'))
+            elif t and not valid:  # electrum seed, but does not conform to dialog rules
                 wiztype_fullname = _('Wallet with two-factor authentication') if is_any_2fa_seed_type(t) else _("Standard wallet")
                 msg = ' '.join([
                     '<b>' + _('Warning') + ':</b>  ',
