@@ -4,12 +4,13 @@
 
 from typing import Optional, TYPE_CHECKING
 
-from PyQt6.QtGui import QFont, QCursor, QMouseEvent
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtWidgets import (QLabel, QVBoxLayout, QGridLayout, QTextEdit,
+from PyQt6.QtGui import QColor, QFont, QCursor, QIcon, QMouseEvent, QPainter, QPixmap
+from PyQt6.QtCore import Qt, QSize, QSignalBlocker
+from PyQt6.QtWidgets import (QComboBox, QLabel, QVBoxLayout, QGridLayout, QTextEdit,
                              QHBoxLayout, QPushButton, QWidget, QSizePolicy, QFrame)
 
 from electrum.i18n import _
+from electrum.gui.common_qt.receive_formats import receive_formats
 from electrum.util import InvoiceError, ChoiceItem
 from electrum.invoices import pr_expiration_values
 from electrum.logging import Logger
@@ -21,6 +22,23 @@ from .util import read_QIcon, WWLabel, MessageBoxMixin, MONOSPACE_FONT, get_icon
 if TYPE_CHECKING:
     from .main_window import ElectrumWindow
     from electrum.wallet import Request
+
+
+class ReceiveFormatCombo(QComboBox):
+    def __init__(self, wallet):
+        super().__init__()
+        for choice in receive_formats(wallet):
+            dot = QPixmap(32, 32)
+            dot.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(dot)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(choice['color']))
+            painter.drawEllipse(5, 5, 22, 22)
+            painter.end()
+            self.addItem(QIcon(dot), choice['label'], choice['script'])
+        self.setToolTip(_('Choose the address format for the next payment request.') + '\n' +
+                        _('To recover all three formats, use Electrum-LCC Beta 5 or later.'))
 
 
 class ReceiveTab(QWidget, MessageBoxMixin, Logger):
@@ -67,6 +85,16 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         self.expiry_button.clicked.connect(self.expiry_dialog)
         grid.addWidget(QLabel(_('Expiry')), 2, 0)
         grid.addWidget(self.expiry_button, 2, 1)
+
+        self.receive_format = None
+        if self.wallet.get_receive_formats():
+            self.receive_format = ReceiveFormatCombo(self.wallet)
+            pt = (self.config.LOCALIZATION_LANGUAGE or '').startswith('pt')
+            label = QLabel('Formato do endereço' if pt else _('Address format'))
+            label.setBuddy(self.receive_format)
+            grid.addWidget(label, 3, 0)
+            grid.addWidget(self.receive_format, 3, 1, 1, 4)
+            self.receive_format.currentIndexChanged.connect(self._on_format_changed)
 
         self.clear_invoice_button = QPushButton(_('Clear'))
         self.clear_invoice_button.clicked.connect(self.do_clear)
@@ -193,10 +221,8 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
             _('This information is seen by the recipient if you send them a signed payment request.'),
             '\n\n',
             _('For on-chain requests, the address gets reserved until expiration. After that, it might get reused.'), ' ',
-            _('The bitcoin address never expires and will always be part of this electrum wallet.'), ' ',
-            _('You can reuse a bitcoin address any number of times but it is not good for your privacy.'),
-            '\n\n',
-            _('For Lightning requests, payments will not be accepted after the expiration.'),
+            _('The Litecoin Cash address remains valid after the request expires.'), ' ',
+            _('Use a new address for each payment to protect your privacy.'),
         ])
         expiry = self.config.WALLET_PAYREQ_EXPIRY_SECONDS
         choices = [ChoiceItem(key=exptime, label=label)
@@ -243,6 +269,11 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
             return
         help_texts = self.wallet.get_help_texts_for_receive_request(req)
         self.addr = (req.get_address() or '') if not help_texts.address_is_error else ''
+        if self.addr and self.receive_format is not None and self.request_list.selectionModel().hasSelection():
+            index = self.receive_format.findData(self.wallet.get_txin_type(self.addr))
+            if index >= 0:
+                with QSignalBlocker(self.receive_format):
+                    self.receive_format.setCurrentIndex(index)
         self.URI = (self.wallet.get_request_URI(req) or '') if not help_texts.URI_is_error else ''
         self.lnaddr = self.wallet.get_bolt11_invoice(req) if not help_texts.ln_is_error else ''
         self.address_help = help_texts.address_help
@@ -284,7 +315,7 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
 
     def get_tab_data(self):
         if self.URI:
-            out = self.URI, self.URI, self.URI_help, _('Bitcoin URI')
+            out = self.URI, self.URI, self.URI_help, _('Litecoin Cash URI')
         elif self.addr:
             out = self.addr, self.addr, self.address_help, _('Address')
         else:
@@ -333,8 +364,20 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         # copy current tab to clipboard
         self.on_tab_changed()
 
+    def _on_format_changed(self):
+        # A previous request is immutable. Keep the entered amount and message,
+        # but never display its QR code next to a different format.
+        self.request_list.clearSelection()
+        self.receive_widget.setVisible(False)
+        self.toggle_qr_button.setEnabled(False)
+        self.receive_e.clear()
+        self.addr = self.URI = self.lnaddr = ''
+        self.receive_qr.setData('')
+        self.update_receive_qr_window()
+
     def get_bitcoin_address_for_request(self, amount) -> Optional[str]:
-        addr = self.wallet.get_unused_address()
+        script = self.receive_format.currentData() if self.receive_format is not None else None
+        addr = self.wallet.get_unused_address(script_type=script)
         if addr is None:
             if not self.wallet.is_deterministic():  # imported wallet
                 msg = [
@@ -349,7 +392,8 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
             else:  # deterministic wallet
                 if not self.question(_("Warning: The next address will not be recovered automatically if you restore your wallet from seed; you may need to add it manually.\n\nThis occurs because you have too many unused addresses in your wallet. To avoid this situation, use the existing addresses first.\n\nCreate anyway?")):
                     return
-                addr = self.wallet.create_new_address(False)
+                primary = self.wallet.create_new_address(False)
+                addr = self.wallet.format_receiving_address(primary, script)
         return addr
 
     def do_clear(self):

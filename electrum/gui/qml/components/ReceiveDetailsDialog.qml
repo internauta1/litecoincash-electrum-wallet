@@ -17,6 +17,7 @@ ElDialog {
     property alias amount: amountBtc.text
     property alias description: message.text
     property alias expiry: expires.currentValue
+    readonly property string receiveScript: formatBox.currentValue || ''
     property bool isLightning: false
 
     padding: 0
@@ -92,6 +93,30 @@ ElDialog {
             RequestExpiryComboBox {
                 id: expires
                 Layout.columnSpan: 3
+            }
+
+            Label {
+                visible: formatBox.visible
+                text: qsTr('Address format')
+            }
+
+            ComboBox {
+                id: formatBox
+                Layout.columnSpan: 3
+                Layout.fillWidth: true
+                visible: count > 0
+                textRole: 'label'
+                valueRole: 'script'
+                model: Daemon.currentWallet ? Daemon.currentWallet.receiveFormats : []
+                leftPadding: 28
+                Rectangle {
+                    x: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 12
+                    height: width
+                    radius: width / 2
+                    color: formatBox.currentIndex >= 0 ? formatBox.model[formatBox.currentIndex].color : 'transparent'
+                }
             }
         }
 

@@ -9,6 +9,7 @@ from functools import partial
 from PyQt6.QtCore import pyqtProperty, pyqtSignal, pyqtSlot, QObject, QTimer
 
 from electrum.i18n import _
+from electrum.gui.common_qt.receive_formats import receive_formats
 from electrum.invoices import InvoiceError, PR_PAID, PR_BROADCASTING, PR_BROADCAST
 from electrum.logging import get_logger
 from electrum.network import TxBroadcastError, BestEffortRequestFailed
@@ -703,18 +704,23 @@ class QEWallet(AuthMixin, QObject, QtEventListener):
         for key in keys:
             self.requestModel.delete_invoice(key)
 
+    @pyqtProperty('QVariantList', notify=dataChanged)
+    def receiveFormats(self):
+        return receive_formats(self.wallet)
+
     @pyqtSlot(QEAmount, str, int)
     @pyqtSlot(QEAmount, str, int, bool)
     @pyqtSlot(QEAmount, str, int, bool, bool)
-    @pyqtSlot(QEAmount, str, int, bool, bool, bool)
-    def createRequest(self, amount: QEAmount, message: str, expiration: int, lightning: bool = False, reuse_address: bool = False):
+    @pyqtSlot(QEAmount, str, int, bool, bool, str)
+    def createRequest(self, amount: QEAmount, message: str, expiration: int, lightning: bool = False,
+                      reuse_address: bool = False, script_type: str = ''):
         self.deleteExpiredRequests()
         try:
             amount = amount.satsInt
             if not lightning:
-                addr = self.wallet.get_unused_address()
+                addr = self.wallet.get_unused_address(script_type=script_type or None)
                 if addr is None:
-                    if reuse_address:
+                    if reuse_address and not script_type:
                         addr = self.wallet.get_receiving_address()
                     else:
                         msg = [
@@ -728,7 +734,7 @@ class QEWallet(AuthMixin, QObject, QtEventListener):
                 addr = None
 
             key = self.wallet.create_request(amount, message, expiration, addr)
-        except InvoiceError as e:
+        except (InvoiceError, UserFacingException) as e:
             self.requestCreateError.emit(_('Error creating payment request') + ':\n' + str(e))
             return
 

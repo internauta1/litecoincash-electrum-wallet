@@ -205,7 +205,7 @@ class QEAddressCoinListModel(QAbstractListModel, QtEventListener):
         if not self._dirty and not force:
             return
 
-        r_addresses = self.wallet.get_receiving_addresses()
+        r_addresses = self.wallet.get_receiving_addresses_for_display()
         c_addresses = self.wallet.get_change_addresses() if self.wallet.wallet_type != 'imported' else []
         n_addresses = len(r_addresses) + len(c_addresses)
 

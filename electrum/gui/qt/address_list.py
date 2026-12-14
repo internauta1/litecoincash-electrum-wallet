@@ -179,11 +179,11 @@ class AddressList(MyTreeView):
             return
         current_address = self.get_role_data_for_current_item(col=0, role=self.ROLE_ADDRESS_STR)
         if self.show_change == AddressTypeFilter.RECEIVING:
-            addr_list = self.wallet.get_receiving_addresses()
+            addr_list = self.wallet.get_receiving_addresses_for_display()
         elif self.show_change == AddressTypeFilter.CHANGE:
             addr_list = self.wallet.get_change_addresses()
         else:
-            addr_list = self.wallet.get_addresses()
+            addr_list = self.wallet.get_addresses_for_display()
         self.proxy.setDynamicSortFilter(False)  # temp. disable re-sorting after every change
         self.std_model.clear()
         self.refresh_headers()

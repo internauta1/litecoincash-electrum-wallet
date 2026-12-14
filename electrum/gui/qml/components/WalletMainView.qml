@@ -94,9 +94,9 @@ Item {
         dialog.open()
     }
 
-    function createRequest(lightning, reuse_address) {
+    function createRequest(lightning, reuse_address, scriptType) {
         var qamt = Config.unitsToSats(_request_amount)
-        Daemon.currentWallet.createRequest(qamt, _request_description, _request_expiry, lightning, reuse_address)
+        Daemon.currentWallet.createRequest(qamt, _request_description, _request_expiry, lightning, reuse_address, scriptType)
     }
 
     function startSweep() {
@@ -563,7 +563,7 @@ Item {
                 _request_amount = _receiveDetailsDialog.amount
                 _request_description = _receiveDetailsDialog.description
                 _request_expiry = _receiveDetailsDialog.expiry
-                createRequest(_receiveDetailsDialog.isLightning, false)
+                createRequest(_receiveDetailsDialog.isLightning, false, _receiveDetailsDialog.receiveScript)
             }
             onRejected: {
                 console.log('rejected')

@@ -1235,7 +1235,7 @@ class Commands(Logger):
         arg:bool:labels:Show the labels of listed addresses
         """
         out = []
-        for addr in wallet.get_addresses():
+        for addr in wallet.get_addresses_for_display():
             if frozen and not wallet.is_frozen_address(addr):
                 continue
             if receiving and wallet.is_change(addr):

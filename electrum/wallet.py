@@ -3064,18 +3064,49 @@ class Abstract_Wallet(ABC, Logger, EventListener):
     def check_address_for_corruption(self, addr: str) -> None:
         pass
 
+    def get_receive_formats(self) -> Sequence[str]:
+        """Selectable on-chain script types, or none for single-format wallets."""
+        return ()
+
+    def _receive_variants(self, address: str) -> Sequence[str]:
+        return (address,)
+
+    def _receive_address_in_use(self, address: str) -> bool:
+        # History can arrive before the full transaction is downloaded.
+        return bool(self.adb.is_used(address) or self.db.get_addr_history(address)
+                    or self.get_request_by_addr(address))
+
     def get_unused_addresses(self) -> Sequence[str]:
-        domain = self.get_receiving_addresses()
-        return [addr for addr in domain if not self.adb.is_used(addr) and not self.get_request_by_addr(addr)]
+        # A request or a payment reserves the key across all its encodings.
+        return [addr for addr in self.get_receiving_addresses()
+                if not any(map(self._receive_address_in_use, self._receive_variants(addr)))]
 
     @check_returned_address_for_corruption
-    def get_unused_address(self) -> Optional[str]:
+    def get_unused_address(self, *, script_type: Optional[str] = None) -> Optional[str]:
         """Get an unused receiving address, if there is one.
         Note: there might NOT be one available!
         """
+        if script_type is not None and script_type not in self.get_receive_formats():
+            raise UserFacingException(_('Unsupported receiving address format.'))
         addrs = self.get_unused_addresses()
         if addrs:
-            return addrs[0]
+            return self.format_receiving_address(addrs[0], script_type)
+
+    def format_receiving_address(self, address: str, script_type: Optional[str]) -> str:
+        if script_type is None:
+            return address
+        if script_type in self.get_receive_formats():
+            for candidate in self._receive_variants(address):
+                if self.get_txin_type(candidate) == script_type:
+                    self.check_address_for_corruption(candidate)
+                    return candidate
+        raise UserFacingException(_('Unsupported receiving address format.'))
+
+    def get_receiving_addresses_for_display(self):
+        return self.get_receiving_addresses()
+
+    def get_addresses_for_display(self):
+        return self.get_addresses()
 
     @check_returned_address_for_corruption
     def get_receiving_address(self) -> str:
@@ -4432,10 +4463,16 @@ class Deterministic_Wallet(Abstract_Wallet):
         else:
             return False
 
+    def _has_address_history(self, address):
+        return any(self.db.get_addr_history(a) for a in self._receive_variants(address))
+
+    def _address_is_old(self, address):
+        return any(self.adb.address_is_old(a) for a in self._receive_variants(address))
+
     def num_unused_trailing_addresses(self, addresses):
         k = 0
         for addr in addresses[::-1]:
-            if self.db.get_addr_history(addr):
+            if self._has_address_history(addr):
                 break
             k += 1
         return k
@@ -4446,8 +4483,8 @@ class Deterministic_Wallet(Abstract_Wallet):
         nmax = 0
         addresses = self.get_receiving_addresses()
         k = self.num_unused_trailing_addresses(addresses)
-        for addr in addresses[0:-k]:
-            if self.adb.address_is_old(addr):
+        for addr in addresses[:len(addresses) - k]:
+            if self._address_is_old(addr):
                 n = 0
             else:
                 n += 1
@@ -4513,7 +4550,7 @@ class Deterministic_Wallet(Abstract_Wallet):
                 last_few_addresses = self.get_change_addresses(slice_start=-limit)
             else:
                 last_few_addresses = self.get_receiving_addresses(slice_start=-limit)
-            if any(map(self.adb.address_is_old, last_few_addresses)):
+            if any(map(self._address_is_old, last_few_addresses)):
                 count += 1
                 self.create_new_address(for_change)
             else:
@@ -4534,11 +4571,11 @@ class Deterministic_Wallet(Abstract_Wallet):
         def process_addresses(addrs, gap_limit):
             rolling_num_unused = 0
             for addr in addrs:
-                if self.db.get_addr_history(addr):
+                if self._has_address_history(addr):
                     rolling_num_unused = 0
                 else:
                     if rolling_num_unused >= gap_limit:
-                        found.add(addr)
+                        found.update(self._receive_variants(addr))
                     rolling_num_unused += 1
 
         process_addresses(self.get_receiving_addresses(), self.gap_limit)
@@ -4632,6 +4669,11 @@ class Standard_Wallet(Simple_Wallet, Deterministic_Wallet):
 
     def __init__(self, db, *, config):
         self._address_cache = {}
+        # The wallet file keeps its original receive/change chains. Rebuild
+        # alternate scripts from the account xpub on every load and restore.
+        self._receive_groups = {}  # primary address -> all encodings of the key
+        self._receive_aliases = {}  # alternate address -> (index, script type)
+        self._ephemeral_receive_types = {}  # offline PSBTs outside the gap
         Deterministic_Wallet.__init__(self, db, config=config)
 
     def get_public_key(self, address):
@@ -4646,6 +4688,102 @@ class Standard_Wallet(Simple_Wallet, Deterministic_Wallet):
         except Exception:
             xtype = 'standard'
         self.txin_type = 'p2pkh' if xtype == 'standard' else xtype
+        if self._scan_receive_formats():
+            for index, primary in enumerate(self.db.get_receiving_addresses()):
+                self._register_receive_formats(primary, index)
+
+    def _scan_receive_formats(self) -> bool:
+        return (constants.net is constants.BitcoinMainnet
+                and self.wallet_type == 'standard'
+                and type(self.keystore) is keystore.BIP32_KeyStore
+                and self.txin_type in bitcoin.PUBKEYHASH_SCRIPT_TYPES)
+
+    def get_receive_formats(self) -> Sequence[str]:
+        if self._scan_receive_formats() and not self.is_watching_only():
+            return ('p2wpkh', 'p2wpkh-p2sh', 'p2pkh')
+        return ()
+
+    def _register_receive_formats(self, primary: str, index: int) -> None:
+        # Never change /0/i or /1/i. The two extra scripts are monitored
+        # even before the user chooses one, including during seed recovery.
+        pubkey = self.keystore.derive_pubkey(0, index).hex()
+        if bitcoin.pubkey_to_address(self.txin_type, pubkey) != primary:
+            raise InternalAddressCorruption()
+        group = [primary]
+        for script in bitcoin.PUBKEYHASH_SCRIPT_TYPES:
+            if script == self.txin_type:
+                continue
+            addr = bitcoin.pubkey_to_address(script, pubkey)
+            self._receive_aliases[addr] = (index, script)
+            group.append(addr)
+            self.adb.add_address(addr)
+        self._receive_groups[primary] = tuple(group)
+
+    def create_new_address(self, for_change=False):
+        with self.lock:
+            primary = super().create_new_address(for_change)
+            if not for_change and self._scan_receive_formats():
+                self._register_receive_formats(primary, self.db.get_address_index(primary)[1])
+            return primary
+
+    def _receive_variants(self, address):
+        return self._receive_groups.get(address, (address,))
+
+    def get_addresses(self):
+        return super().get_addresses() + list(self._receive_aliases)
+
+    def get_addresses_for_display(self):
+        return self.get_receiving_addresses_for_display() + self.get_change_addresses()
+
+    def get_receiving_addresses_for_display(self):
+        # Do not present three unused addresses backed by the same key.
+        result = []
+        for primary in self.get_receiving_addresses():
+            group = self._receive_variants(primary)
+            active = [a for a in group if self._receive_address_in_use(a)]
+            result.extend(active or [primary])
+        return result
+
+    def get_address_index(self, address):
+        if info := self._receive_aliases.get(address):
+            return (0, info[0])
+        return super().get_address_index(address)
+
+    def get_txin_type(self, address=None):
+        if info := self._receive_aliases.get(address):
+            return info[1]
+        if address in self._ephemeral_receive_types:
+            return self._ephemeral_receive_types[address]
+        return super().get_txin_type(address)
+
+    def _learn_derivation_path_for_address_from_txinout(self, txinout, address):
+        if super()._learn_derivation_path_for_address_from_txinout(txinout, address):
+            return True
+        if not self._scan_receive_formats():
+            return False
+        # An offline signer can be behind the online wallet's address gap.
+        # Verify the actual script against our own public key, and never
+        # subscribe to or persist an address supplied only by a PSBT.
+        _, suffix = self.keystore.find_my_pubkey_in_txinout(txinout, only_der_suffix=True)
+        if not suffix or len(suffix) != 2 or suffix[0] != 0:
+            return False
+        pubkey = self.keystore.derive_pubkey(*suffix).hex()
+        for script in bitcoin.PUBKEYHASH_SCRIPT_TYPES:
+            if bitcoin.pubkey_to_address(script, pubkey) == address:
+                self._ephemeral_addr_to_addr_index[address] = list(suffix)
+                self._ephemeral_receive_types[address] = script
+                return True
+        return False
+
+    def check_address_for_corruption(self, addr):
+        if addr in self._receive_aliases or addr in self._ephemeral_receive_types:
+            _, index = self.get_address_index(addr)
+            script = self.get_txin_type(addr)
+            pubkey = self.keystore.derive_pubkey(0, index).hex()
+            if bitcoin.pubkey_to_address(script, pubkey) != addr:
+                raise InternalAddressCorruption()
+            return
+        super().check_address_for_corruption(addr)
 
     def get_master_public_key(self):
         return self.keystore.get_master_public_key()
