@@ -151,6 +151,7 @@ class BitcoinMainnet(AbstractNet):
     WIF_PREFIX = 0xb0
     ADDRTYPE_P2PKH = 28
     ADDRTYPE_P2SH = 50
+    ADDRTYPE_P2SH_OLD = 5  # Core SCRIPT_ADDRESS. Display only, shared with Bitcoin.
     SEGWIT_HRP = "lcc"
     MWEB_HRP = "ltcmweb"
     BOLT11_HRP = SEGWIT_HRP

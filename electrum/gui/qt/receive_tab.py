@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QComboBox, QLabel, QVBoxLayout, QGridLayout, QTextE
                              QHBoxLayout, QPushButton, QWidget, QSizePolicy, QFrame)
 
 from electrum.i18n import _
-from electrum.gui.common_qt.receive_formats import receive_formats
+from electrum.gui.common_qt.receive_formats import old_p2sh_copy, receive_formats
 from electrum.util import InvoiceError, ChoiceItem
 from electrum.invoices import pr_expiration_values
 from electrum.logging import Logger
@@ -110,6 +110,10 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         self.receive_buttons = buttons = QHBoxLayout()
         buttons.addWidget(self.clear_invoice_button)
         buttons.addStretch(1)
+        self.old_p2sh_button = QPushButton()
+        self.old_p2sh_button.hide()
+        self.old_p2sh_button.clicked.connect(self._copy_old_p2sh)
+        buttons.addWidget(self.old_p2sh_button)
         buttons.addWidget(self.create_onchain_invoice_button)
         buttons.addWidget(self.create_lightning_invoice_button)
         grid.addLayout(buttons, 4, 1, 1, -1)
@@ -254,7 +258,8 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         self.receive_widget.update_visibility(b, bool(self.receive_help_text.text()))
 
     def update_current_request(self):
-        if len(self.request_list.selectionModel().selectedRows(0)) > 1:
+        self.old_p2sh_button.hide()
+        if len(self.request_list.selectionModel().selectedRows(0)) != 1:
             key = None
         else:
             key = self.request_list.get_current_key()
@@ -266,6 +271,8 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
             self.receive_e.setText('')
             self.addr = self.URI = self.lnaddr = ''
             self.address_help = self.URI_help = self.ln_help = ''
+            self.receive_qr.setData('')
+            self.update_receive_qr_window()
             return
         help_texts = self.wallet.get_help_texts_for_receive_request(req)
         self.addr = (req.get_address() or '') if not help_texts.address_is_error else ''
@@ -277,6 +284,11 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         self.URI = (self.wallet.get_request_URI(req) or '') if not help_texts.URI_is_error else ''
         self.lnaddr = self.wallet.get_bolt11_invoice(req) if not help_texts.ln_is_error else ''
         self.address_help = help_texts.address_help
+        if self.addr and not self.address_help:
+            offer = old_p2sh_copy(self.wallet, req)
+            if offer:
+                self.old_p2sh_button.setText(offer['label'])
+                self.old_p2sh_button.show()
         self.URI_help = help_texts.URI_help
         self.ln_help = help_texts.ln_help
         can_rebalance = help_texts.can_rebalance()
@@ -364,10 +376,23 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         # copy current tab to clipboard
         self.on_tab_changed()
 
+    def _copy_old_p2sh(self):
+        req = self.previous_request
+        offer = old_p2sh_copy(self.wallet, req)
+        if not offer or self.addr != req.get_address():
+            return
+        if self.question(offer['warning'], title=offer['label']):
+            # The request could have been paid or expired while the dialog was open.
+            if (self.previous_request is req and self.addr == req.get_address()
+                    and old_p2sh_copy(self.wallet, req) == offer):
+                self.window.do_copy(offer['address'], title=_('Address'))
+
     def _on_format_changed(self):
         # A previous request is immutable. Keep the entered amount and message,
         # but never display its QR code next to a different format.
-        self.request_list.clearSelection()
+        # A list refresh otherwise re-selects the old current row.
+        self.request_list.selectionModel().clear()
+        self.old_p2sh_button.hide()
         self.receive_widget.setVisible(False)
         self.toggle_qr_button.setEnabled(False)
         self.receive_e.clear()
@@ -397,6 +422,7 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         return addr
 
     def do_clear(self):
+        self.old_p2sh_button.hide()
         self.receive_e.setText('')
         self.addr = self.URI = self.lnaddr = ''
         self.address_help = self.URI_help = self.ln_help = ''
@@ -404,7 +430,7 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         self.toggle_qr_button.setEnabled(False)
         self.receive_message_e.setText('')
         self.receive_amount_e.setAmount(None)
-        self.request_list.clearSelection()
+        self.request_list.selectionModel().clear()
 
 
 class ReceiveWidget(QWidget):

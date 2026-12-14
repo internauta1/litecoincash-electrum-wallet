@@ -88,6 +88,28 @@ ElDialog {
                     color: Material.accentColor
                 }
 
+                FlatButton {
+                    id: oldP2sh
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: !!request.oldP2shCopy.address
+                    text: request.oldP2shCopy.label || ''
+                    onClicked: {
+                        const offer = request.oldP2shCopy
+                        if (!offer.address)
+                            return
+                        const confirmation = app.messageDialog.createObject(dialog, {
+                            title: offer.label, text: offer.warning, yesno: true
+                        })
+                        confirmation.accepted.connect(function() {
+                            if (request.oldP2shCopy.address === offer.address) {
+                                AppController.textToClipboard(offer.address)
+                                toaster.show(oldP2sh, qsTr('Copied!'))
+                            }
+                        })
+                        confirmation.open()
+                    }
+                }
+
                 GridLayout {
                     columns: 2
                     Layout.maximumWidth: qrbg.width

@@ -14,6 +14,7 @@ from electrum.payment_identifier import PaymentIdentifier, PaymentIdentifierType
 from electrum.i18n import _
 from electrum.network import Network
 
+from electrum.gui.common_qt.receive_formats import old_p2sh_copy
 from electrum.gui.common_qt.util import QtEventListener, qt_event_listener
 
 from .qewallet import QEWallet
@@ -115,6 +116,12 @@ class QERequestDetails(QObject, QtEventListener):
     def address(self):
         addr = self._req.get_address() if self._req else ''
         return addr if addr else ''
+
+    @pyqtProperty('QVariantMap', notify=statusChanged)
+    def oldP2shCopy(self):
+        if not self._wallet or not self._req or self._req.get_id() != self._key:
+            return {}
+        return old_p2sh_copy(self._wallet.wallet, self._req)
 
     @pyqtProperty(str, notify=detailsChanged)
     def message(self):

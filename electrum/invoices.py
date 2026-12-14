@@ -6,7 +6,7 @@ import dataclasses
 from .stored_dict import StoredObject, stored_at
 from .i18n import _
 from .util import age, InvoiceError, format_satoshis
-from .bip21 import create_bip21_uri
+from .bip21 import BITCOIN_BIP21_URI_SCHEME, create_bip21_uri
 from .lnutil import hex_to_bytes
 from .bolt11 import decode_bolt11_invoice, BOLT11Addr
 from . import constants
@@ -349,7 +349,7 @@ class Request(BaseInvoice):
         if lightning_invoice:
             extra['lightning'] = lightning_invoice
         if not addr and lightning_invoice:
-            return "litecoin:?lightning="+lightning_invoice
+            return f"{BITCOIN_BIP21_URI_SCHEME}:?lightning={lightning_invoice}"
         if not addr and not lightning_invoice:
             return None
         uri = create_bip21_uri(addr, amount, message, extra_query_params=extra)

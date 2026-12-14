@@ -10,7 +10,9 @@ from .bitcoin import COIN, TOTAL_COIN_SUPPLY_LIMIT_IN_BTC
 from .bolt11 import decode_bolt11_invoice, BOLT11InvoiceException
 
 # note: when checking against these, use .lower() to support case-insensitivity
-BITCOIN_BIP21_URI_SCHEME = 'litecoin'
+# Match Litecoin Cash Core's GUIUtil::parseBitcoinURI. Litecoin shares M
+# addresses, so its payment links cannot safely be treated as LCC requests.
+BITCOIN_BIP21_URI_SCHEME = 'litecoincash'
 LIGHTNING_URI_SCHEME = 'lightningltc'
 
 # note: URI scheme handler registrations are duplicated all over the codebase:
@@ -32,7 +34,7 @@ def parse_bip21_URI(uri: str) -> dict:
 
     if ':' not in uri:
         if not bitcoin.is_address(uri):
-            raise InvalidBitcoinURI("Not a litecoin address")
+            raise InvalidBitcoinURI("Not a Litecoin Cash address")
         return {'address': uri}
 
     try:
@@ -41,7 +43,7 @@ def parse_bip21_URI(uri: str) -> dict:
         raise InvalidBitcoinURI("failed to parse uri") from e
 
     if u.scheme.lower() != BITCOIN_BIP21_URI_SCHEME:
-        raise InvalidBitcoinURI("Not a litecoin URI")
+        raise InvalidBitcoinURI("Not a Litecoin Cash URI")
     address = u.path
 
     # python for android fails to parse query
@@ -61,7 +63,7 @@ def parse_bip21_URI(uri: str) -> dict:
     out = {k: v[0] for k, v in pq.items()}
     if address:
         if not bitcoin.is_address(address):
-            raise InvalidBitcoinURI(f"Invalid litecoin address: {address}")
+            raise InvalidBitcoinURI(f"Invalid Litecoin Cash address: {address}")
         out['address'] = address
     if 'amount' in out:
         am = out['amount']

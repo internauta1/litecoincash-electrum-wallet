@@ -1,14 +1,17 @@
 """Offline LCC receive, recovery and signing checks using only public test vectors."""
 import os
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from electrum import bitcoin, SimpleConfig
+from electrum import bitcoin, constants, SimpleConfig
+from electrum.bip21 import InvalidBitcoinURI, parse_bip21_URI
+from electrum.gui.common_qt.receive_formats import old_p2sh_copy
+from electrum.invoices import PR_EXPIRED, PR_PAID
 from electrum.address_synchronizer import TX_HEIGHT_UNCONFIRMED
 from electrum.fee_policy import FixedFeePolicy
 from electrum.storage import WalletStorage
 from electrum.transaction import PartialTransaction, PartialTxOutput, Transaction
 from electrum.util import UserFacingException
-from electrum.wallet import Standard_Wallet, Wallet, restore_wallet_from_text
+from electrum.wallet import InternalAddressCorruption, Standard_Wallet, Wallet, restore_wallet_from_text
 from electrum.wallet_db import WalletDB
 from tests import ElectrumTestCase
 
@@ -144,6 +147,61 @@ class TestReceiveFormats(ElectrumTestCase):
             with self.assertRaises(UserFacingException):
                 other.get_unused_address(script_type='p2pkh')
 
+    async def test_lcc_uri_round_trip(self):
+        wallet = self.restore()
+        for address in self.requests(wallet):
+            req = wallet.get_request_by_addr(address)
+            uri = wallet.get_request_URI(req)
+            self.assertTrue(uri.startswith('litecoincash:' + address + '?'))
+            parsed = parse_bip21_URI(uri)
+            self.assertEqual(address, parsed['address'])
+            self.assertEqual(100000, parsed['amount'])
+            self.assertEqual('test', parsed['message'])
+            for other in ('bitcoin', 'litecoin'):
+                with self.assertRaises(InvalidBitcoinURI):
+                    parse_bip21_URI(uri.replace('litecoincash:', other + ':'))
+
+    async def test_old_p2sh_is_display_only(self):
+        wallet = self.restore()
+        native, address, legacy = self.requests(wallet)
+        req = wallet.get_request_by_addr(address)
+        before = wallet.get_addresses(), wallet.get_unused_address(), wallet.get_request_URI(req)
+        offer = old_p2sh_copy(wallet, req)
+        alias = offer['address']
+        self.assertTrue(alias.startswith('3'))
+        self.assertIn('LCC', offer['warning'])
+        self.assertIn(address, offer['warning'])
+        self.assertIn(alias, offer['warning'])
+        # Core strips version 5 or 50 and uses the same HASH160 in OP_HASH160 <20> OP_EQUAL.
+        version, h160 = bitcoin.b58_address_to_hash160(alias)
+        self.assertEqual(5, version)
+        self.assertEqual(b'\xa9\x14' + h160 + b'\x87', bitcoin.address_to_script(address))
+        self.assertFalse(bitcoin.is_address(alias))
+        self.assertFalse(wallet.is_mine(alias))
+        self.assertEqual(before, (wallet.get_addresses(), wallet.get_unused_address(), wallet.get_request_URI(req)))
+        for other in (native, legacy):
+            self.assertFalse(old_p2sh_copy(wallet, wallet.get_request_by_addr(other)))
+        restored = self.restore()
+        self.assertTrue(restored.is_mine(bitcoin.hash160_to_p2sh(h160)))
+
+    async def test_old_p2sh_only_for_active_verified_request(self):
+        wallet = self.restore()
+        address = wallet.get_unused_address(script_type='p2wpkh-p2sh')
+        key = wallet.create_request(100000, 'test', 3600, address)
+        req = wallet.get_request(key)
+        self.assertTrue(old_p2sh_copy(wallet, req))
+        for status in (PR_PAID, PR_EXPIRED):
+            with patch.object(wallet, 'get_invoice_status', return_value=status):
+                self.assertFalse(old_p2sh_copy(wallet, req))
+        with patch.object(constants, 'net', constants.BitcoinTestnet):
+            self.assertFalse(old_p2sh_copy(wallet, req))
+        with patch.object(wallet, 'check_address_for_corruption', side_effect=InternalAddressCorruption):
+            self.assertFalse(old_p2sh_copy(wallet, req))
+        with patch.object(wallet, 'is_watching_only', return_value=True):
+            self.assertFalse(old_p2sh_copy(wallet, req))
+        wallet.delete_request(key)
+        self.assertFalse(old_p2sh_copy(wallet, req))
+
     async def test_desktop_selector(self):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
         try:
@@ -164,4 +222,18 @@ class TestReceiveFormats(ElectrumTestCase):
             self.assertFalse(combo.itemIcon(i).isNull())
             addr = ReceiveTab.get_bitcoin_address_for_request(tab, None)
             self.assertTrue(addr.startswith(prefix))
-            w.create_request(0, '', 3600, addr)
+            key = w.create_request(0, '', 3600, addr)
+            if prefix == 'M':
+                tab.previous_request = w.get_request(key)
+                tab.addr = addr
+                tab.window = Mock()
+                tab.question = Mock(return_value=False)
+                ReceiveTab._copy_old_p2sh(tab)
+                tab.window.do_copy.assert_not_called()
+                tab.question.return_value = True
+                ReceiveTab._copy_old_p2sh(tab)
+                self.assertTrue(tab.window.do_copy.call_args.args[0].startswith('3'))
+                tab.window.do_copy.reset_mock()
+                tab.question.side_effect = lambda *a, **kw: (w.delete_request(key) or True)
+                ReceiveTab._copy_old_p2sh(tab)
+                tab.window.do_copy.assert_not_called()

@@ -106,47 +106,47 @@ class TestUtil(ElectrumTestCase):
         self.assertEqual(expected, result)
 
     def test_parse_URI_address(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz'})
 
     def test_parse_URI_only_address(self):
-        self._do_test_parse_URI('LectrumELqJWMECz7W2iarBpT4VvAPqwAv',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv'})
+        self._do_test_parse_URI('CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz'})
 
 
     def test_parse_URI_address_label(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?label=electrum%20test',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'label': 'electrum test'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?label=electrum%20test',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'label': 'electrum test'})
 
     def test_parse_URI_address_message(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?message=electrum%20test',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'message': 'electrum test', 'memo': 'electrum test'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?message=electrum%20test',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'message': 'electrum test', 'memo': 'electrum test'})
 
     def test_parse_URI_address_amount(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?amount=0.0003',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'amount': 30000})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?amount=0.0003',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'amount': 3000})
 
     def test_parse_URI_address_request_url(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?r=http://domain.tld/page?h%3D2a8628fc2fbe',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'r': 'http://domain.tld/page?h=2a8628fc2fbe'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?r=http://domain.tld/page?h%3D2a8628fc2fbe',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'r': 'http://domain.tld/page?h=2a8628fc2fbe'})
 
     def test_parse_URI_ignore_args(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?test=test',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'test': 'test'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?test=test',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'test': 'test'})
 
     def test_parse_URI_multiple_args(self):
-        self._do_test_parse_URI('litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?amount=0.00004&label=electrum-test&message=electrum%20test&test=none&r=http://domain.tld/page',
-                                {'address': 'LectrumELqJWMECz7W2iarBpT4VvAPqwAv', 'amount': 4000, 'label': 'electrum-test', 'message': u'electrum test', 'memo': u'electrum test', 'r': 'http://domain.tld/page', 'test': 'none'})
+        self._do_test_parse_URI('litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?amount=0.00004&label=electrum-test&message=electrum%20test&test=none&r=http://domain.tld/page',
+                                {'address': 'CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz', 'amount': 400, 'label': 'electrum-test', 'message': u'electrum test', 'memo': u'electrum test', 'r': 'http://domain.tld/page', 'test': 'none'})
 
     def test_parse_URI_no_address_request_url(self):
-        self._do_test_parse_URI('litecoin:?r=http://domain.tld/page?h%3D2a8628fc2fbe',
+        self._do_test_parse_URI('litecoincash:?r=http://domain.tld/page?h%3D2a8628fc2fbe',
                                 {'r': 'http://domain.tld/page?h=2a8628fc2fbe'})
 
     def test_parse_URI_invalid_address(self):
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:invalidaddress')
+        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoincash:invalidaddress')
 
     def test_parse_URI_invalid(self):
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'notlitecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv')
+        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz')
 
     def test_parse_URI_malformed(self):
         # urllib.parse.urlparse itself raises ValueError on some inputs (an unterminated IPv6
@@ -155,7 +155,7 @@ class TestUtil(ElectrumTestCase):
         self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'bitcoin://[abc]:notaport')
 
     def test_parse_URI_parameter_pollution(self):
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:LectrumELqJWMECz7W2iarBpT4VvAPqwAv?amount=0.0003&label=test&amount=30.0')
+        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?amount=0.0003&label=test&amount=30.0')
 
     @as_testnet
     def test_parse_URI_unsupported_req_key(self):
