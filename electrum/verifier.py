@@ -68,6 +68,7 @@ class SPV(NetworkJobOnDefaultServer):
 
     async def main(self):
         self.blockchain = self.network.blockchain()
+        self._seen_lcc_reorg = None
         while True:
             await self._maybe_undo_verifications()
             await self._request_proofs()
@@ -183,14 +184,20 @@ class SPV(NetworkJobOnDefaultServer):
     async def _maybe_undo_verifications(self):
         old_chain = self.blockchain
         cur_chain = self.network.blockchain()
+        reorg = getattr(cur_chain, 'lcc_reorg', None)
+        above_height = None
         if cur_chain != old_chain:
             self.blockchain = cur_chain
             above_height = cur_chain.get_height_of_last_common_block_with_chain(old_chain)
+        if reorg is not None and reorg != getattr(self, '_seen_lcc_reorg', None):
+            above_height = reorg[1] if above_height is None else min(above_height, reorg[1])
+        if above_height is not None:
             self.logger.info(f"undoing verifications above height {above_height}")
             tx_hashes = self.wallet.undo_verifications(self.blockchain, above_height)
             for tx_hash in tx_hashes:
                 self.logger.info(f"redoing {tx_hash}")
                 self.remove_spv_proof_for_tx(tx_hash)
+        self._seen_lcc_reorg = reorg
 
     def remove_spv_proof_for_tx(self, tx_hash):
         self.merkle_roots.pop(tx_hash, None)

@@ -315,6 +315,8 @@ class Blockchain(Logger):
         self._forkpoint_hash = forkpoint_hash  # blockhash at forkpoint. "first hash"
         self._prev_hash = prev_hash  # blockhash immediately before forkpoint
         self.lock = threading.RLock()
+        # A verified Hive reorg can replace the tip without changing this object.
+        self.lcc_reorg = None  # (generation, earliest common ancestor this session)
         self.update_size()
 
     @property
@@ -895,20 +897,18 @@ class Blockchain(Logger):
 
     @with_lock
     # LCC_EXACT_PRE_HIVE_CHAINWORK_V1
-    def get_chainwork(self, height=None) -> int:
-        """Accumulate individual header work on the selected branch.
-
-        Mainnet Hive chainwork is deliberately unavailable until
-        its Core-specific consensus multipliers are integrated.
-        """
+    def get_chainwork(self, height=None, *, after_height=None) -> int:
+        """Accumulate work, optionally just the suffix following a common ancestor."""
         if height is None:
             height = max(0, self.height())
 
         if type(height) is not int or height < 0:
             raise ValueError("Invalid chainwork height")
+        if after_height is not None and (type(after_height) is not int or not 0 <= after_height <= height):
+            raise ValueError("Invalid chainwork ancestor")
 
         if constants.net.TESTNET:
-            return height
+            return height - (after_height or 0)
 
         # LCC_HIVE_CHAINWORK_INTEGRATION_V1
         from .lcc_chainwork import base_work
@@ -979,12 +979,12 @@ class Blockchain(Logger):
         cache = _LCC_PRE_HIVE_CHAINWORK_CACHE
 
         total = 0
-        start = 0
+        start = 0 if after_height is None else after_height + 1
 
         # Find the closest cached ancestor on this exact branch.
         checkpoint = height // CHUNK_SIZE * CHUNK_SIZE
 
-        while checkpoint > 0:
+        while after_height is None and checkpoint > 0:
             checkpoint_hash = self.get_hash(checkpoint)
             cached = cache.get(checkpoint_hash)
 
@@ -1013,7 +1013,7 @@ class Blockchain(Logger):
                 total += base_work(int(header["bits"]))
 
             # Cache only complete intervals, keyed by block hash.
-            if h > 0 and h % CHUNK_SIZE == 0:
+            if after_height is None and h > 0 and h % CHUNK_SIZE == 0:
                 cache[self.get_hash(h)] = total
 
         return total

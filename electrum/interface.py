@@ -1749,7 +1749,8 @@ class Interface(Logger):
 
     async def _sync_wallet_hive_tip(self, height: int, header: dict) -> bool:
         """Extend the selected chain from a regular profile with explicit Hive opt-in."""
-        from .lcc_experimental_catchup import run_experimental_catchup
+        from .lcc_experimental_catchup import HiveParentMismatch, run_experimental_catchup
+        from .lcc_wallet_reorg import recover_wallet_tip
         from .lcc_header_rules import FIRST_HIVE_BLOCK_HEIGHT
         from .lcc_p2p_discovery import wallet_sync_peers
 
@@ -1789,14 +1790,21 @@ class Interface(Logger):
             )
             if not peers:
                 raise RuntimeError("No Hive P2P endpoint discovered")
+            recovered = False
             while chain.height() < height:
                 previous_height = chain.height()
-                await run_experimental_catchup(
-                    self,
-                    start_height=previous_height + 1,
-                    max_headers=min(96, height - previous_height),
-                    wallet_peers=peers,
-                )
+                try:
+                    await run_experimental_catchup(
+                        self,
+                        start_height=previous_height + 1,
+                        max_headers=min(96, height - previous_height),
+                        wallet_peers=peers,
+                    )
+                except HiveParentMismatch:
+                    if recovered or chain.height() != previous_height:
+                        raise
+                    await recover_wallet_tip(self, header, peers)
+                    recovered = True
                 if chain.height() <= previous_height:
                     raise RuntimeError("Hive sync made no validated progress")
                 util.trigger_callback("blockchain_updated")

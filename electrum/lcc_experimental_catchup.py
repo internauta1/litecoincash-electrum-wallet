@@ -20,6 +20,10 @@ from .lcc_p2p_blocks import HiveBlockPeerPool, LCCP2PError
 
 
 
+class HiveParentMismatch(RuntimeError):
+    """A downloaded batch does not extend the selected local tip."""
+
+
 # LCC_EXPERIMENTAL_HEADER_BATCH_V1
 def _lcc_decode_header_batch(reply, requested):
     """Decode ElectrumX headers without trusting remote metadata."""
@@ -440,7 +444,7 @@ async def run_experimental_catchup(
                         candidate["prev_block_hash"]
                         != chain.get_hash(height - 1)
                     ):
-                        raise RuntimeError(
+                        raise HiveParentMismatch(
                             f"Parent mismatch at {height}"
                         )
 
@@ -555,6 +559,9 @@ async def run_experimental_catchup(
         finally:
             await prefetch.close()
 
+    except HiveParentMismatch:
+        interface.logger.warning("LCC Hive parent changed at height %d", height)
+        raise
     except Exception:
         interface.logger.exception(
             "LCC HIVE CATCHUP FAILED at height %d",
