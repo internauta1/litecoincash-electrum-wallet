@@ -71,7 +71,7 @@ from electrum.transaction import (Transaction, PartialTxInput, TxOutput,
 from electrum.wallet import (Multisig_Wallet, Abstract_Wallet,
                              sweep_preparations, InternalAddressCorruption,
                              CannotCPFP)
-from electrum.version import ELECTRUM_VERSION
+from electrum.version import LCC_DISPLAY_VERSION
 from electrum.network import Network, UntrustedServerReturnedError
 from electrum.exchange_rate import FxThread
 from electrum.simple_config import SimpleConfig
@@ -637,7 +637,7 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
         name = "Electrum-LCC"
         if constants.net.TESTNET:
             name += " " + constants.net.NET_NAME.capitalize()
-        return f"{name} {ELECTRUM_VERSION}"
+        return f"{name} {LCC_DISPLAY_VERSION}"
 
     def watching_only_changed(self):
         name_and_version = self.get_app_name_and_version_str()
@@ -885,7 +885,7 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
             self,
             "Electrum-LCC",
             (
-                _("Version") + " %s" % ELECTRUM_VERSION
+                _("Version") + " %s" % LCC_DISPLAY_VERSION
                 + "\n\n"
                 + "Electrum-LCC is a lightweight desktop wallet for Litecoin Cash (LCC)."
                 + "\n\n"
