@@ -19,7 +19,8 @@ from electrum.blockchain import BlockchainManager, hash_raw_header
 
 class HeaderSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        stack = self.enterContext(ExitStack())
+        stack = ExitStack()
+        self.addCleanup(stack.close)
         self.root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.network = SimpleNamespace(bc_mgr=BlockchainManager(headers_dir=self.root), proxy=None,
                                        logger=logging.getLogger(__name__), lcc_snapshot_progress=None)

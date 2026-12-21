@@ -145,10 +145,10 @@ It uses the native MinotaurX verifier built from the same Core revision as Windo
 To run the wallet tests locally after building the library, use
 `python -m pytest tests_lcc` with `QT_QPA_PLATFORM=offscreen`.
 
-For the Core integration test, put the Litecoin Cash Core 0.16.4 tools
-`litecoincashd` and `litecoincash-cli` on PATH and run
-`python -m tests.regtest_lcc`. It starts a private regtest node with a fresh
-temporary data directory. The Electrum protocol tests use a local test server.
+Run `python -m unittest -v tests.regtest_lcc` to exercise a watch-only wallet
+with three address formats on a local Electrum server. This test tracks a
+synthetic transaction from the mempool to confirmation. It uses a temporary
+profile and synthetic regtest blocks, without a Core daemon or Merkle proofs.
 
 Some upstream fixtures still assume other networks, Lightning or plugins
 unavailable in LCC. To run the entire original compatibility suite as well,
