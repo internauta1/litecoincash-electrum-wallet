@@ -117,13 +117,13 @@ MSG_LN_UTXO_RESERVE = (
 
 # not to be translated
 MSG_TERMS_OF_USE = (
-"""1. Electrum is distributed under the MIT licence by Electrum Technologies GmbH. Most notably, this means that the Electrum software is provided as is, and that it comes without warranty.
+"""1. Electrum-LCC is a lightweight wallet for Litecoin Cash (LCC), based on Electrum. It is distributed under the MIT licence and provided as is, without warranty.
 
-2. We are neither a bank nor a financial service provider. In addition, we do not store user account data, and we are not an intermediary in the interaction between our software and the Litecoin blockchain. Therefore, we do not have the possibility to freeze funds or to undo a fraudulent transaction.
+2. You control your LCC. The developers cannot recover your private keys, freeze funds or reverse confirmed transactions. Check the recipient's address and the amount before sending.
 
-3. We do not provide private user support. All issue resolutions are public, and take place on Github or public forums. If someone posing as 'Electrum support' proposes to help you via a private channel, this person is most likely an imposter trying to steal your litecoins."""
+3. Keep your recovery phrase and private keys offline. Never share them or your password, even with someone claiming to offer support. Use the Help menu to report issues or download updates from the Electrum-LCC project on GitHub."""
 )
-TERMS_OF_USE_LATEST_VERSION : int = 1  # bump this if we want users re-prompted due to changes
+TERMS_OF_USE_LATEST_VERSION: int = 2
 
 
 MSG_CONNECTMODE_AUTOCONNECT = _('Auto-connect')

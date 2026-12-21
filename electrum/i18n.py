@@ -26,6 +26,7 @@
 import functools
 import json
 import os
+import re
 import string
 from typing import Optional
 
@@ -46,6 +47,10 @@ def _get_null_translations():
 # Set initial default language to None. i.e. translations explicitly disabled.
 # The main script or GUIs can call set_language to enable translations.
 _language = _get_null_translations()
+
+# Translate with the upstream catalogue, then apply our name once. Leave
+# protocol and server names such as ElectrumX unchanged.
+_ELECTRUM_NAME = re.compile(r'\bElectrum(?:-LTC|-LCC)?\b')
 
 
 def _ensure_translation_keeps_format_string_syntax_similar(translator):
@@ -99,10 +104,10 @@ def _ensure_translation_keeps_format_string_syntax_similar(translator):
 @_ensure_translation_keeps_format_string_syntax_similar
 def _(msg: str, *, context=None) -> str:
     dic = [('BTC', 'LTC'), ('Bitcoin', 'Litecoin'), ('bitcoin', 'litecoin'),
-           ('比特币', '莱特币'), ('Electrum', 'Electrum-LTC')]
+           ('比特币', '莱特币')]
     if msg == "":
         return ""  # empty string must not be translated. see #7158
-    # litecoin: replace bitcoin strings w/ litecoin strings
+    msg = _ELECTRUM_NAME.sub('Electrum', msg)
     for b, l in dic:
         msg = msg.replace(l, b)
     if context:
@@ -114,13 +119,13 @@ def _(msg: str, *, context=None) -> str:
         for ctx in contexts:
             out = _language.pgettext(ctx, msg)
             if out != msg:  # found non-trivial translation
-                return out
+                return _ELECTRUM_NAME.sub('Electrum-LCC', out)
         # else try without context
     # return injected litecoin strings
     t = _language.gettext(msg)
     for b, l in dic:
         t = t.replace(b, l)
-    return t
+    return _ELECTRUM_NAME.sub('Electrum-LCC', t)
 
 
 def set_language(x: Optional[str]) -> None:

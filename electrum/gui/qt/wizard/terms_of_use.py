@@ -1,8 +1,8 @@
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QTimer, QEvent, Qt
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QLabel, QHBoxLayout, QScrollArea
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtWidgets import QLabel, QHBoxLayout
 
 from electrum.i18n import _
 from electrum.wizard import TermsOfUseWizard
@@ -19,26 +19,29 @@ class QETermsOfUseWizard(TermsOfUseWizard, QEAbstractWizard):
     def __init__(self, config: 'SimpleConfig', app: 'QElectrumApplication'):
         TermsOfUseWizard.__init__(self, config)
         QEAbstractWizard.__init__(self, config, app)
-        self.window_title = _('Terms of Use')
+        self.window_title = _('Electrum-LCC Terms of Use')
         self.finish_label = _('I Accept')
         self.title.setVisible(False)
-        # self.window().setMinimumHeight(565)  # Enough to show the whole text without scrolling
-        self.next_button.setToolTip("You accept the Terms of Use by clicking this button.")
+        self.next_button.setToolTip(_("You accept the Terms of Use by clicking this button."))
 
         # attach gui classes
         self.navmap_merge({
             'terms_of_use': {'gui': WCTermsOfUseScreen, 'params': {'icon': ''}},
         })
 
+
 class WCTermsOfUseScreen(WizardComponent):
     def __init__(self, parent, wizard):
         WizardComponent.__init__(self, parent, wizard, title='')
-        self.wizard_title = _('Electrum Terms of Use')
         self.img_label = QLabel()
         pixmap = QPixmap(icon_path('electrum.png'))
         self.img_label.setPixmap(pixmap.scaledToWidth(56, mode=Qt.TransformationMode.SmoothTransformation))
         self.img_label2 = QLabel()
         pixmap = QPixmap(icon_path('electrum_text.png'))
+        # Use the original lettering as a mask at full resolution.
+        with QPainter(pixmap) as painter:
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            painter.fillRect(pixmap.rect(), QColor('#398765'))
         self.img_label2.setPixmap(pixmap.scaledToWidth(180, mode=Qt.TransformationMode.SmoothTransformation))
         hbox_img = QHBoxLayout()
         hbox_img.addStretch(1)
