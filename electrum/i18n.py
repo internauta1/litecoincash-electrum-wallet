@@ -101,31 +101,51 @@ def _ensure_translation_keeps_format_string_syntax_similar(translator):
 #       However, only if the translators understand and use it correctly!
 #          _("time left: {0} minutes, {1} seconds").format(t//60, t%60)                   # <- works. ok to use
 #          _("time left: {mins} minutes, {secs} seconds").format(mins=t//60, secs=t%60)   # <- works, but too complex
+# Legacy strings use upstream catalogue keys. LCC-specific messages can also
+# mention other chains (e.g. the shared P2SH prefix), so leave those intact.
+_LCC_MESSAGE = re.compile(r'\b(?:Litecoin Cash|LCC)\b')
+_COIN = re.compile(
+    r'https?://\S+|\{[^{}]*\}|\bLitecoin Cash\b|'
+    r'(?P<symbol>\b(?:BTC|LTC)\b)|(?P<name>\b(?:Bitcoin|Litecoin)s?\b)|'
+    r'(?P<unit>\b(?:bitcoin|litecoin)s?\b|\u6bd4\u7279\u5e01|\u83b1\u7279\u5e01)')
+
+
+def _catalogue_coin(match: re.Match) -> str:
+    text = match.group()
+    if not match.lastgroup:
+        return text
+    return text.replace('LTC', 'BTC').replace('Litecoin', 'Bitcoin').replace('litecoin', 'bitcoin')
+
+
+def _display_coin(match: re.Match) -> str:
+    if match.lastgroup == 'name':
+        return 'Litecoin Cash'
+    if match.lastgroup:
+        return 'LCC'
+    return match.group()
+
+
 @_ensure_translation_keeps_format_string_syntax_similar
 def _(msg: str, *, context=None) -> str:
-    dic = [('BTC', 'LTC'), ('Bitcoin', 'Litecoin'), ('bitcoin', 'litecoin'),
-           ('\u6bd4\u7279\u5e01', '\u83b1\u7279\u5e01')]
     if msg == "":
         return ""  # empty string must not be translated. see #7158
     msg = _ELECTRUM_NAME.sub('Electrum', msg)
-    for b, l in dic:
-        msg = msg.replace(l, b)
+    adapt_coin = not _LCC_MESSAGE.search(msg)
+    if adapt_coin:
+        msg = _COIN.sub(_catalogue_coin, msg)
+    translated = msg
     if context:
-        contexts = [context]
-        if context[-1] != "|":  # try with both "|" suffix and without
-            contexts.append(context + "|")
-        else:
-            contexts.append(context[:-1])
-        for ctx in contexts:
-            out = _language.pgettext(ctx, msg)
-            if out != msg:  # found non-trivial translation
-                return _ELECTRUM_NAME.sub('Electrum-LCC', out)
-        # else try without context
-    # return injected litecoin strings
-    t = _language.gettext(msg)
-    for b, l in dic:
-        t = t.replace(b, l)
-    return _ELECTRUM_NAME.sub('Electrum-LCC', t)
+        alternate = context[:-1] if context.endswith('|') else context + '|'
+        for ctx in (context, alternate):
+            translated = _language.pgettext(ctx, msg)
+            if translated != msg:
+                break
+    if translated == msg:
+        translated = _language.gettext(msg)
+    translated = _ELECTRUM_NAME.sub('Electrum-LCC', translated)
+    if adapt_coin:
+        translated = _COIN.sub(_display_coin, translated)
+    return translated
 
 
 def set_language(x: Optional[str]) -> None:

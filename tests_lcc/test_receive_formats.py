@@ -170,6 +170,7 @@ class TestReceiveFormats(ElectrumTestCase):
         alias = offer['address']
         self.assertTrue(alias.startswith('3'))
         self.assertIn('LCC', offer['warning'])
+        self.assertIn('Bitcoin', offer['warning'])
         self.assertIn(address, offer['warning'])
         self.assertIn(alias, offer['warning'])
         # Core strips version 5 or 50 and uses the same HASH160 in OP_HASH160 <20> OP_EQUAL.

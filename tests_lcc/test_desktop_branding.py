@@ -35,6 +35,20 @@ class DesktopBrandingTest(ElectrumTestCase):
             catalogue.pgettext.return_value = "Termos do Electrum-LTC"
             self.assertEqual(i18n._("Electrum Terms", context="wallet"), "Termos do Electrum-LCC")
 
+    def test_lcc_currency_in_translated_labels(self):
+        with patch.object(i18n, "_language", i18n._get_null_translations()):
+            self.assertEqual(i18n._("BTC balance"), "LCC balance")
+            self.assertEqual(i18n._("Invalid Litecoin Address"), "Invalid Litecoin Cash Address")
+            self.assertEqual(i18n._("Your bitcoins"), "Your LCC")
+            self.assertEqual(i18n._("Litecoin Cash URI"), "Litecoin Cash URI")
+            self.assertEqual(i18n._("https://litecoin.org/{bitcoin}"), "https://litecoin.org/{bitcoin}")
+        with patch.object(i18n, "_language") as catalogue:
+            catalogue.pgettext.return_value = "Saldo em BTC"
+            self.assertEqual(i18n._("LTC balance", context="wallet"), "Saldo em LCC")
+            catalogue.pgettext.assert_called_once_with("wallet", "BTC balance")
+            catalogue.gettext.return_value = "Endere\u00e7o Bitcoin"
+            self.assertEqual(i18n._("Bitcoin address"), "Endere\u00e7o Litecoin Cash")
+
     def test_cancel_does_not_accept_terms(self):
         from electrum.gui.qt.wizard.terms_of_use import QETermsOfUseWizard
 
