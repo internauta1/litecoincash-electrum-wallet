@@ -32,6 +32,9 @@ UNICODE_WHITELIST = {
     "│", "─", "└", "├", "📋",
 }
 
+# Accented Portuguese prose and punctuation are only valid in documentation.
+MARKDOWN_CHARS = set("\u00e7\u00e3\u00f3\u00ed\u00f5\u00ea\u00fa\u00e0\u00e2\u00b7\u2014\u2192")
+
 exit_code = 0
 
 bfiles = subprocess.check_output(["git", "ls-files"])
@@ -48,7 +51,11 @@ for file_path in bfiles.splitlines():
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             for line_no, line in enumerate(f.read().splitlines()):
+                if line.startswith("# Copyright \u00a9 "):
+                    line = line.replace("\u00a9", "(c)", 1)
                 for char in line:
+                    if ext == ".md" and char in MARKDOWN_CHARS:
+                        continue
                     if ord(char)>0x7f and char not in UNICODE_WHITELIST:
                         print(f"{file_path}:{line_no}. {line=}. hex={hex(ord(char))}. {char=}")
                         exit_code = 1

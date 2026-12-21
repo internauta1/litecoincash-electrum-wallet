@@ -12,7 +12,6 @@ WORD_ARRAY = None
 
 def decode_word(word, word_len):
     global WORD_ARRAY
-    global BYTEWORDS
 
     if len(word) != word_len:
         raise ValueError('Invalid Bytewords.')
@@ -22,7 +21,7 @@ def decode_word(word, word_len):
     # Since the first and last letters of each Byteword are unique,
     # we can use them as indexes into a two-dimensional lookup table.
     # This table is generated lazily.
-    if WORD_ARRAY == None:
+    if WORD_ARRAY is None:
         WORD_ARRAY = [-1] * (dim * dim)  # create empty array
 
         for i in range(256):
@@ -101,7 +100,7 @@ def decode(s, separator, word_len):
         buf.append(decode_word(word, word_len))
 
     if len(buf) < 5:
-        raise ValueError('Invalid Bytewords.') 
+        raise ValueError('Invalid Bytewords.')
 
     # Validate checksum
     body = buf[0:-4]
@@ -126,7 +125,7 @@ class Bytewords:
         elif style == Bytewords_Style_minimal:
             return encode_minimal(bytes)
         else:
-            assert(False)
+            raise AssertionError("Invalid bytewords style")
 
     @staticmethod
     def decode(style, str):
@@ -137,4 +136,4 @@ class Bytewords:
         elif style == Bytewords_Style_minimal:
             return decode(str, 0, 2)
         else:
-            assert(False)
+            raise AssertionError("Invalid bytewords style")

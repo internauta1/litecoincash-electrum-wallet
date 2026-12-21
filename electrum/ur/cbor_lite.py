@@ -66,7 +66,7 @@ Tag_Undefined = Tag_Major_semantic + Tag_Minor_undefined
 def get_byte_length(value):
     if value < 24:
         return 0
-    
+
     return (bit_length(value) + 7) // 8
 
 class CBOREncoder:
@@ -180,7 +180,7 @@ class CBORDecoder:
         end = len(self.buf)
 
         if self.pos == end:
-            raise Exception("Not enough input")        
+            raise Exception("Not enough input")
 
         (tag, additional, length) = self.decodeTagAndAdditional(flags)
         if additional < Tag_Minor_length1:
@@ -190,7 +190,7 @@ class CBORDecoder:
         value = 0
         if additional == Tag_Minor_length8:
             if end - self.pos < 8:
-                raise Exception("Not enough input")            
+                raise Exception("Not enough input")
             for shift in [56, 48, 40, 32, 24, 16, 8, 0]:
                 value |= self.buf[self.pos] << shift
                 self.pos += 1
@@ -199,7 +199,7 @@ class CBORDecoder:
             return (tag, value, self.pos)
         elif additional == Tag_Minor_length4:
             if end - self.pos < 4:
-                raise Exception("Not enough input")            
+                raise Exception("Not enough input")
             for shift in [24, 16, 8, 0]:
                 value |= self.buf[self.pos] << shift
                 self.pos += 1
@@ -208,7 +208,7 @@ class CBORDecoder:
             return (tag, value, self.pos)
         elif additional == Tag_Minor_length2:
             if end - self.pos < 2:
-                raise Exception("Not enough input")            
+                raise Exception("Not enough input")
             for shift in [8, 0]:
                 value |= self.buf[self.pos] << shift
                 self.pos += 1
@@ -217,7 +217,7 @@ class CBORDecoder:
             return (tag, value, self.pos)
         elif additional == Tag_Minor_length1:
             if end - self.pos < 1:
-                raise Exception("Not enough input")            
+                raise Exception("Not enough input")
             value |= self.buf[self.pos]
             self.pos += 1
             if ((flags & Flag_Require_Minimal_Encoding) and value == 0):

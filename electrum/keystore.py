@@ -1230,7 +1230,7 @@ def is_cupcake(x: str) -> bool:
         ecc.ECPrivkey(bfh(d['scan_secret']))
         ecc.ECPubkey(bfh(d['spend_pubkey']))
         return is_xpub(d['xpub'])
-    except:
+    except Exception:
         return False
 
 

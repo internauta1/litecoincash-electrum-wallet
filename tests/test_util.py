@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
 from decimal import Decimal
+from unittest.mock import Mock, patch
 
 from electrum import util
 from electrum.util import (format_satoshis, format_fee_satoshis, is_hash256_str, chunks, is_ip_address,
@@ -8,22 +9,22 @@ from electrum.util import (format_satoshis, format_fee_satoshis, is_hash256_str,
                            is_integer, is_non_negative_integer, is_int_or_float, is_non_negative_int_or_float,
                            ShortID)
 from electrum.bip21 import parse_bip21_URI, InvalidBitcoinURI
-from . import ElectrumTestCase, as_testnet
+from . import ElectrumTestCase
 
 
 class TestUtil(ElectrumTestCase):
 
     def test_format_satoshis(self):
-        self.assertEqual("0.00001234", format_satoshis(1234))
+        self.assertEqual("0.0001234", format_satoshis(1234))
 
     def test_format_satoshis_negative(self):
-        self.assertEqual("-0.00001234", format_satoshis(-1234))
+        self.assertEqual("-0.0001234", format_satoshis(-1234))
 
     def test_format_satoshis_to_mbtc(self):
         self.assertEqual("0.01234", format_satoshis(1234, decimal_point=5))
 
     def test_format_satoshis_decimal(self):
-        self.assertEqual("0.00001234", format_satoshis(Decimal(1234)))
+        self.assertEqual("0.0001234", format_satoshis(Decimal(1234)))
 
     def test_format_satoshis_msat_resolution(self):
         self.assertEqual("45831276.",    format_satoshis(Decimal("45831276"), decimal_point=0))
@@ -54,24 +55,24 @@ class TestUtil(ElectrumTestCase):
                          format_fee_satoshis(1666/1000, precision=1))
 
     def test_format_satoshis_whitespaces(self):
-        self.assertEqual("     0.0001234 ", format_satoshis(12340, whitespaces=True))
-        self.assertEqual("     0.00001234", format_satoshis(1234, whitespaces=True))
-        self.assertEqual("     0.45831275", format_satoshis(Decimal("45831275."), whitespaces=True))
-        self.assertEqual("     0.45831275   ", format_satoshis(Decimal("45831275."), whitespaces=True, precision=3))
-        self.assertEqual("     0.458312757  ", format_satoshis(Decimal("45831275.7"), whitespaces=True, precision=3))
-        self.assertEqual("     0.45831275748", format_satoshis(Decimal("45831275.748"), whitespaces=True, precision=3))
+        self.assertEqual("      0.001234 ", format_satoshis(12340, whitespaces=True))
+        self.assertEqual("      0.0001234", format_satoshis(1234, whitespaces=True))
+        self.assertEqual("      4.5831275", format_satoshis(Decimal("45831275."), whitespaces=True))
+        self.assertEqual("      4.5831275   ", format_satoshis(Decimal("45831275."), whitespaces=True, precision=3))
+        self.assertEqual("      4.58312757  ", format_satoshis(Decimal("45831275.7"), whitespaces=True, precision=3))
+        self.assertEqual("      4.5831275748", format_satoshis(Decimal("45831275.748"), whitespaces=True, precision=3))
 
     def test_format_satoshis_whitespaces_negative(self):
-        self.assertEqual("    -0.0001234 ", format_satoshis(-12340, whitespaces=True))
-        self.assertEqual("    -0.00001234", format_satoshis(-1234, whitespaces=True))
+        self.assertEqual("     -0.001234 ", format_satoshis(-12340, whitespaces=True))
+        self.assertEqual("     -0.0001234", format_satoshis(-1234, whitespaces=True))
 
     def test_format_satoshis_diff_positive(self):
-        self.assertEqual("+0.00001234", format_satoshis(1234, is_diff=True))
-        self.assertEqual("+456789.00001234", format_satoshis(45678900001234, is_diff=True))
+        self.assertEqual("+0.0001234", format_satoshis(1234, is_diff=True))
+        self.assertEqual("+4567890.0001234", format_satoshis(45678900001234, is_diff=True))
 
     def test_format_satoshis_diff_negative(self):
-        self.assertEqual("-0.00001234", format_satoshis(-1234, is_diff=True))
-        self.assertEqual("-456789.00001234", format_satoshis(-45678900001234, is_diff=True))
+        self.assertEqual("-0.0001234", format_satoshis(-1234, is_diff=True))
+        self.assertEqual("-4567890.0001234", format_satoshis(-45678900001234, is_diff=True))
 
     def test_format_satoshis_add_thousands_sep(self):
         self.assertEqual("178 890 000.", format_satoshis(Decimal(178890000), decimal_point=0, add_thousands_sep=True))
@@ -79,11 +80,11 @@ class TestUtil(ElectrumTestCase):
         # is_diff
         self.assertEqual("+4 583 127.574 8", format_satoshis(Decimal("45831275.748"), decimal_point=1, is_diff=True, add_thousands_sep=True, precision=4))
         self.assertEqual("+456 789 112.004 56", format_satoshis(Decimal("456789112.00456"), decimal_point=0, is_diff=True, add_thousands_sep=True, precision=5))
-        self.assertEqual("-0.000 012 34", format_satoshis(-1234, is_diff=True, add_thousands_sep=True))
-        self.assertEqual("-456 789.000 012 34", format_satoshis(-45678900001234, is_diff=True, add_thousands_sep=True))
+        self.assertEqual("-0.000 123 4", format_satoshis(-1234, is_diff=True, add_thousands_sep=True))
+        self.assertEqual("-4 567 890.000 123 4", format_satoshis(-45678900001234, is_diff=True, add_thousands_sep=True))
         # num_zeros
-        self.assertEqual("-456 789.123 400", format_satoshis(-45678912340000, num_zeros=6, add_thousands_sep=True))
-        self.assertEqual("-456 789.123 4", format_satoshis(-45678912340000, num_zeros=2, add_thousands_sep=True))
+        self.assertEqual("-4 567 891.234 000", format_satoshis(-45678912340000, num_zeros=6, add_thousands_sep=True))
+        self.assertEqual("-4 567 891.234", format_satoshis(-45678912340000, num_zeros=2, add_thousands_sep=True))
         # whitespaces
         self.assertEqual("      1 432.731 11", format_satoshis(143273111, decimal_point=5, add_thousands_sep=True, whitespaces=True))
         self.assertEqual("      1 432.731   ", format_satoshis(143273100, decimal_point=5, add_thousands_sep=True, whitespaces=True))
@@ -93,10 +94,10 @@ class TestUtil(ElectrumTestCase):
         self.assertEqual("56 789 143 273 100.", format_satoshis(56789143273100, decimal_point=0, add_thousands_sep=True, whitespaces=True))
 
     def test_format_satoshis_plain(self):
-        self.assertEqual("0.00001234", format_satoshis_plain(1234))
+        self.assertEqual("0.0001234", format_satoshis_plain(1234))
 
     def test_format_satoshis_plain_decimal(self):
-        self.assertEqual("0.00001234", format_satoshis_plain(Decimal(1234)))
+        self.assertEqual("0.0001234", format_satoshis_plain(Decimal(1234)))
 
     def test_format_satoshis_plain_to_mbtc(self):
         self.assertEqual("0.01234", format_satoshis_plain(1234, decimal_point=5))
@@ -157,41 +158,34 @@ class TestUtil(ElectrumTestCase):
     def test_parse_URI_parameter_pollution(self):
         self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoincash:CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz?amount=0.0003&label=test&amount=30.0')
 
-    @as_testnet
     def test_parse_URI_unsupported_req_key(self):
-        self._do_test_parse_URI('litecoin:TB1QXJ6KVTE6URY2MX695METFTFT7LR5HYK4M3VT5F?amount=0.00100000&label=test&somethingyoudontunderstand=50',
-                                {'address': 'TB1QXJ6KVTE6URY2MX695METFTFT7LR5HYK4M3VT5F', 'amount': 100000, 'label': 'test', 'somethingyoudontunderstand': '50'})
-        # now test same URI but with "req-test=1" added
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:TB1QXJ6KVTE6URY2MX695METFTFT7LR5HYK4M3VT5F?amount=0.00100000&label=test&req-test=1&somethingyoudontunderstand=50')
+        addr = "CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz"
+        uri = f"litecoincash:{addr}?amount=0.001&label=test&somethingyoudontunderstand=50"
+        self._do_test_parse_URI(uri, {"address": addr, "amount": 10000, "label": "test",
+                                      "somethingyoudontunderstand": "50"})
+        with self.assertRaisesRegex(InvalidBitcoinURI, "Unsupported Key"):
+            parse_bip21_URI(uri + "&req-test=1")
 
-    @as_testnet
-    def test_parse_URI_lightning_consistency(self): # TODO(LOSHY): replace lightning invoices and some ltc addresses
-        # bip21 uri that *only* includes a "lightningltc" key. LN part does not have fallback address
-        self._do_test_parse_URI('litecoin:?lightningltc=lntb700u1p3kqy0cpp5azvqy3wez7hcz3ka7tpqqvw5mpsa7fknxl4ca7a7669kswhf0hgqsp5qxhxul9k88w2nsk643elzuu4nepwkq052ek79esmz47yj6lfrhuqdqvw3jhxapjxcmscqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqyznyzw55q63yytup920n9qcsnh6qqht48maapzgadll2qy5vheeq26crapt0rcv9aqmpm93ljkapgtc05keud9jhlasns795fylfdjsphud9uh',
-                                {'lightningltc': 'lntb700u1p3kqy0cpp5azvqy3wez7hcz3ka7tpqqvw5mpsa7fknxl4ca7a7669kswhf0hgqsp5qxhxul9k88w2nsk643elzuu4nepwkq052ek79esmz47yj6lfrhuqdqvw3jhxapjxcmscqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqyznyzw55q63yytup920n9qcsnh6qqht48maapzgadll2qy5vheeq26crapt0rcv9aqmpm93ljkapgtc05keud9jhlasns795fylfdjsphud9uh'})
-        # bip21 uri that *only* includes a "lightningltc" key. LN part has fallback address
-        self._do_test_parse_URI('litecoin:?lightningltc=lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql',
-                                {'lightningltc': 'lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql'})
-        # bip21 uri that includes "lightningltc" key. LN part does not have fallback address
-        self._do_test_parse_URI('litecoin:tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl?amount=0.0007&message=test266&lightningltc=lntb700u1p3kqy0cpp5azvqy3wez7hcz3ka7tpqqvw5mpsa7fknxl4ca7a7669kswhf0hgqsp5qxhxul9k88w2nsk643elzuu4nepwkq052ek79esmz47yj6lfrhuqdqvw3jhxapjxcmscqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqyznyzw55q63yytup920n9qcsnh6qqht48maapzgadll2qy5vheeq26crapt0rcv9aqmpm93ljkapgtc05keud9jhlasns795fylfdjsphud9uh',
-                                {'address': 'tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl',
-                                 'amount': 70000,
-                                 'lightning': 'lntb700u1p3kqy0cpp5azvqy3wez7hcz3ka7tpqqvw5mpsa7fknxl4ca7a7669kswhf0hgqsp5qxhxul9k88w2nsk643elzuu4nepwkq052ek79esmz47yj6lfrhuqdqvw3jhxapjxcmscqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqyznyzw55q63yytup920n9qcsnh6qqht48maapzgadll2qy5vheeq26crapt0rcv9aqmpm93ljkapgtc05keud9jhlasns795fylfdjsphud9uh',
-                                 'memo': 'test266',
-                                 'message': 'test266'})
-        # bip21 uri that includes "lightningltc" key. LN part has fallback address
-        self._do_test_parse_URI('litecoin:tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl?amount=0.0007&message=test266&lightningltc=lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql',
-                                {'address': 'tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl',
-                                 'amount': 70000,
-                                 'lightningltc': 'lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql',
-                                 'memo': 'test266',
-                                 'message': 'test266'})
-        # bip21 uri that includes "lightning" key. LN part has fallback address BUT it mismatches the top-level address
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:tb1qvu0c9xme0ul3gzx4nzqdgxsu25acuk9wvsj2j2?amount=0.0007&message=test266&lightning=lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql')
-        # bip21 uri that includes "lightning" key. top-level amount mismatches LN amount
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl?amount=0.0008&message=test266&lightning=lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdhkk8a597sn865rhap4h4jenjefdk7ssp5d9zjr96ezp89gsyenfse5f4jn9ls29p0awvp0zxlt6tpzn2m3j5qdqvw3jhxapjxcmqcqzynxq8zals8sq9q7sqqqqqqqqqqqqqqqqqqqqqqqqq9qsqfppqu5ua3szskclyd48wlfdwfd32j65phxy9vu8dmmk3u20u0e0yqw484xzn4hc3cux6kk2wenhw7zy0mseu9ntpk9l4fws2d46svzszrc6mqy535740ks9j22w67fw0x4dt8w2hhzspcqakql')
-        # bip21 uri that includes "lightning" key with garbage unparseable value
-        self.assertRaises(InvalidBitcoinURI, parse_bip21_URI, 'litecoin:tb1qu5ua3szskclyd48wlfdwfd32j65phxy9yf7ytl?amount=0.0008&message=test266&lightning=lntb700u1p3kqy26pp5l7rj7w0u5sdsj24umzdlhdasdasdasdasd')
+    def test_parse_URI_lightning_consistency(self):
+        # Exercise the optional field without using foreign-chain invoices as valid LCC.
+        address = "CWFGGU3TpgFkexS46YKSofrTFaUvVJNCvz"
+        uri = f"litecoincash:{address}?amount=0.0007&lightningltc=fixture"
+        invoice = Mock()
+        invoice.get_amount_sat.return_value = 7000
+        with patch("electrum.bip21.decode_bolt11_invoice", return_value=invoice):
+            for fallback in (None, address):
+                invoice.get_fallback_address.return_value = fallback
+                self._do_test_parse_URI(uri, {"address": address, "amount": 7000, "lightningltc": "fixture"})
+                self._do_test_parse_URI("litecoincash:?lightningltc=fixture", {"lightningltc": "fixture"})
+            with self.assertRaisesRegex(InvalidBitcoinURI, "amount"):
+                parse_bip21_URI(uri.replace("0.0007", "0.0008"))
+            invoice.get_fallback_address.return_value = "other"
+            with self.assertRaisesRegex(InvalidBitcoinURI, "address"):
+                parse_bip21_URI(uri)
+        with self.assertRaises(InvalidBitcoinURI):
+            parse_bip21_URI(uri)
+        with self.assertRaises(InvalidBitcoinURI):
+            parse_bip21_URI(uri.replace("litecoincash:", "litecoin:"))
 
     def test_is_hash256_str(self):
         self.assertTrue(is_hash256_str('09a4c03e3bdf83bbe3955f907ee52da4fc12f4813d459bc75228b64ad08617c7'))

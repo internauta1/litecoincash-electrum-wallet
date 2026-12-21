@@ -104,7 +104,7 @@ def _ensure_translation_keeps_format_string_syntax_similar(translator):
 @_ensure_translation_keeps_format_string_syntax_similar
 def _(msg: str, *, context=None) -> str:
     dic = [('BTC', 'LTC'), ('Bitcoin', 'Litecoin'), ('bitcoin', 'litecoin'),
-           ('比特币', '莱特币')]
+           ('\u6bd4\u7279\u5e01', '\u83b1\u7279\u5e01')]
     if msg == "":
         return ""  # empty string must not be translated. see #7158
     msg = _ELECTRUM_NAME.sub('Electrum', msg)

@@ -234,6 +234,6 @@ class TestReceiveFormats(ElectrumTestCase):
                 ReceiveTab._copy_old_p2sh(tab)
                 self.assertTrue(tab.window.do_copy.call_args.args[0].startswith('3'))
                 tab.window.do_copy.reset_mock()
-                tab.question.side_effect = lambda *a, **kw: (w.delete_request(key) or True)
+                tab.question.side_effect = lambda *a, key=key, **kw: (w.delete_request(key) or True)
                 ReceiveTab._copy_old_p2sh(tab)
                 tab.window.do_copy.assert_not_called()

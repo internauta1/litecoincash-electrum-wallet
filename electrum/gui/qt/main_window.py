@@ -43,7 +43,7 @@ from PyQt6.QtGui import QPixmap, QKeySequence, QIcon, QCursor, QFont, QFontMetri
 from PyQt6.QtCore import Qt, QRect, QStringListModel, QSize, pyqtSignal, QTimer
 from PyQt6.QtCore import QProcess, QProcessEnvironment
 from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QPlainTextEdit, QDialogButtonBox, QInputDialog
+from PyQt6.QtWidgets import QPlainTextEdit, QDialogButtonBox
 from PyQt6.QtWidgets import (QMessageBox, QTabWidget, QMenuBar, QFileDialog, QCheckBox, QLabel,
                              QVBoxLayout, QGridLayout, QLineEdit, QHBoxLayout, QPushButton, QScrollArea, QTextEdit,
                              QMainWindow, QInputDialog, QWidget, QSizePolicy, QStatusBar, QToolTip,

@@ -1,4 +1,4 @@
-import ast
+import json
 import sys
 import os
 import tempfile
@@ -106,12 +106,11 @@ class Test_SimpleConfig(ElectrumTestCase):
                               read_user_config_function=fake_read_user,
                               read_user_dir_function=read_user_dir)
         config.save_user_config()
-        contents = None
-        with open(os.path.join(self.electrum_dir, "config"), "r") as f:
-            contents = f.read()
-        result = ast.literal_eval(contents)
-        result.pop('config_version', None)
-        self.assertEqual({"something": "a"}, result)
+        with open(os.path.join(self.electrum_dir, "config"), encoding="utf-8") as f:
+            result = json.load(f)
+        self.assertEqual("c", config.get("something"))
+        self.assertEqual("a", result["something"])
+        self.assertNotIn("electrum_path", result)
 
     def test_configvars_set_and_get(self):
         config = SimpleConfig(self.options)

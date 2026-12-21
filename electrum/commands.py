@@ -272,7 +272,8 @@ class Commands(Logger):
             status = mwebd.stub().Status(StatusRequest())
             status = MessageToDict(status, preserving_proto_field_name=True)
             response['mwebd_status'] = status
-        except: ()
+        except Exception:
+            pass
         return response
 
     @command('n')

@@ -89,6 +89,27 @@ class WalletHiveSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.saved, [self.candidate])
         self.assertIsNone(self.chain._lcc_experimental_hive_receipt)
 
+    async def test_progress_reaches_network_listeners_between_hive_batches(self):
+        self.interface._blockchain_updated = asyncio.Event()
+        start = self.chain.height()
+        tip = start + 193
+        self.chain.check_header.return_value = True
+        reported = []
+
+        async def catch_up(interface, *, start_height, max_headers, wallet_peers):
+            self.saved.extend(make_header(h) for h in range(start_height, start_height + max_headers))
+
+        def notify(event, *args):
+            if event == "network_updated":
+                reported.append(self.chain.height())
+
+        with patch("electrum.lcc_p2p_discovery.wallet_sync_peers", return_value=(("127.0.0.1", 62458),)), \
+                patch("electrum.lcc_experimental_catchup.run_experimental_catchup", catch_up), \
+                patch("electrum.interface.util.trigger_callback", notify):
+            self.assertTrue(await Interface._sync_wallet_hive_tip(self.interface, tip, make_header(tip)))
+        # run_fetch_blocks sends the final notification after the tip has been checked.
+        self.assertEqual(reported, [start + 96, start + 192])
+
     async def test_divergent_tip_leaves_local_chain_intact(self):
         self.chain.height = lambda: FIRST_HIVE_BLOCK_HEIGHT
         discover = AsyncMock()

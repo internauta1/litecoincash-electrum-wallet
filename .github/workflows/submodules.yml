@@ -1,6 +1,7 @@
 name: check-submodules
 
 on:
+  workflow_dispatch:
   push:
     tags: ['*']
 

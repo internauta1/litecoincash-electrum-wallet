@@ -1805,10 +1805,15 @@ class Interface(Logger):
                         raise
                     await recover_wallet_tip(self, header, peers)
                     recovered = True
-                if chain.height() <= previous_height:
+                validated_height = chain.height()
+                if validated_height <= previous_height:
                     raise RuntimeError("Hive sync made no validated progress")
                 util.trigger_callback("blockchain_updated")
-                util.trigger_callback("blockchain_tip_updated", chain.height())
+                util.trigger_callback("blockchain_tip_updated", validated_height)
+                # Refresh the status bar and Network dialog during catch-up.
+                # run_fetch_blocks notifies them at the verified tip.
+                if validated_height < height:
+                    util.trigger_callback("network_updated")
                 self._blockchain_updated.set()
                 self._blockchain_updated.clear()
         except Exception as exc:

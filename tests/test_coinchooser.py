@@ -28,7 +28,7 @@ class TestCoinChooser(ElectrumTestCase):
     @staticmethod
     def get_dummy_txout_1(amount: Optional[int] = 1000000) -> PartialTxOutput:
         output = PartialTxOutput.from_address_and_value(
-            address="bc1q2089yvkkyw7yq7m6a7lxt45n35c587hk4sgj7c",
+            address="lcc1q2089yvkkyw7yq7m6a7lxt45n35c587hk8mrqxn",
             value=amount,
         )
         return output
@@ -64,9 +64,10 @@ class TestCoinChooser(ElectrumTestCase):
             coins=[coin],
             inputs=[single_txin],
             outputs=[],
-            change_addrs=["bc1q2089yvkkyw7yq7m6a7lxt45n35c587hk4sgj7c"],
+            change_addrs=["lcc1q2089yvkkyw7yq7m6a7lxt45n35c587hk8mrqxn"],
             fee_estimator_vb=fee_estimator,
             dust_threshold=500,
+            keystore=None,
         )
         # make_tx should add one additional input and a change output
         assert len(tx.outputs()) == 1, f"expected 1 output got {len(tx.outputs())}"
@@ -83,9 +84,10 @@ class TestCoinChooser(ElectrumTestCase):
             coins=[coin],
             inputs=[single_txin],
             outputs=[],
-            change_addrs=["bc1q2089yvkkyw7yq7m6a7lxt45n35c587hk4sgj7c"],
+            change_addrs=["lcc1q2089yvkkyw7yq7m6a7lxt45n35c587hk8mrqxn"],
             fee_estimator_vb=fee_estimator,
             dust_threshold=500,
+            keystore=None,
         )
         # make_tx should not add an additional input, as single_txin is large enough
         assert len(tx.outputs()) == 1, f"expected 1 output got {len(tx.outputs())}"
@@ -105,6 +107,7 @@ class TestCoinChooser(ElectrumTestCase):
             change_addrs=[],
             fee_estimator_vb=fee_estimator,
             dust_threshold=500,
+            keystore=None,
         )
         assert tx.get_fee() == 0, f"fee should be 0, is {tx.get_fee()}"
         assert len(tx.outputs()) == 2, f"expected 2 output got {len(tx.outputs())}"

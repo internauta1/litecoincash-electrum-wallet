@@ -73,7 +73,7 @@ def parse_hive_proof(proof):
         if len(bct_txid) != 64:
             raise ValueError("Incorrect TXID length")
         bytes.fromhex(bct_txid)
-    except (UnicodeDecodeError, ValueError) as exc:
+    except ValueError as exc:
         raise HiveProofError("Invalid BCT TXID") from exc
 
     return {

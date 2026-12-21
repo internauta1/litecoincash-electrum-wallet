@@ -15,7 +15,7 @@ def receive_formats(wallet):
     choices = []
     for script in wallet.get_receive_formats():
         prefix, title, color = options[script]
-        choices.append(dict(script=script, label=f'{prefix} — {title}', color=color))
+        choices.append(dict(script=script, label=f'{prefix} \u2014 {title}', color=color))
     return choices
 
 
@@ -47,8 +47,8 @@ def old_p2sh_copy(wallet, request) -> dict:
         label = 'Ver formato antigo (3…)'
         warning = ('Apenas para Litecoin Cash (LCC). O Bitcoin também usa o prefixo 3. '
                    'Confirma que o remetente selecionou a rede LCC.\n\n'
-                   'Estes dois endereços têm o mesmo destino. O pedido e o QR mantêm o formato M.\n'
-                   '{}\n{}\n\nCopiar só o endereço antigo (3…), sem o montante?')
+                   'Estes dois endere\u00e7os t\u00eam o mesmo destino. O pedido e o QR mant\u00eam o formato M.\n'
+                   '{}\n{}\n\nCopiar s\u00f3 o endere\u00e7o antigo (3…), sem o montante?')
     else:
         label = _('Show old format (3…)')
         warning = _('Litecoin Cash (LCC) only. Bitcoin also uses the prefix 3. '

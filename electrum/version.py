@@ -1,5 +1,5 @@
-ELECTRUM_VERSION = '4.8.3'       # version of the client package
-LCC_DISPLAY_VERSION = ELECTRUM_VERSION
+ELECTRUM_VERSION = '4.8.4b1'       # version of the client package
+LCC_DISPLAY_VERSION = '4.8.4 Beta 1'
 
 PROTOCOL_VERSION_MIN = '1.4'     # electrum protocol
 PROTOCOL_VERSION_MAX = '1.6'

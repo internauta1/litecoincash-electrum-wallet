@@ -54,7 +54,7 @@ class URDecoder:
         # Validate URI scheme
         if not lowered.startswith('ur:'):
             raise InvalidScheme()
-        
+
         path = drop_first(lowered, 3)
 
         # Split the remainder into path components
@@ -83,11 +83,11 @@ class URDecoder:
             if seq_num < 1 or seq_len < 1:
                 raise InvalidSequenceComponent()
             return (seq_num, seq_len)
-        except:
-            raise InvalidSequenceComponent()
+        except (ValueError, AttributeError) as exc:
+            raise InvalidSequenceComponent() from exc
 
     def validate_part(self, type):
-        if self.expected_type == None:
+        if self.expected_type is None:
             if not is_ur_type(type):
                 return False
             self.expected_type = type
@@ -98,7 +98,7 @@ class URDecoder:
     def receive_part(self, str):
         try:
             # Don't process the part if we're already done
-            if self.result != None:
+            if self.result is not None:
                 return False
 
             # Don't continue if this part doesn't validate
@@ -155,7 +155,7 @@ class URDecoder:
 
     def estimated_percent_complete(self):
         return self.fountain_decoder.estimated_percent_complete()
-        
+
     def is_success(self):
         result = self.result
         return result if not isinstance(result, Exception) else False
@@ -165,12 +165,10 @@ class URDecoder:
         return result if isinstance(result, Exception) else False
 
     def is_complete(self):
-        return self.result != None
+        return self.result is not None
 
     def result_message(self):
         return self.result
 
     def result_error(self):
          return self.result
-
-    

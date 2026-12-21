@@ -122,7 +122,7 @@ class BlockPoolTests(unittest.IsolatedAsyncioTestCase):
         ]
         for response in responses:
             with self.subTest(command=response[0], payload_length=len(response[1] or b"")):
-                async def bad_block(inventory, stats):
+                async def bad_block(inventory, stats, response=response):
                     return response[0], response[1] if response[1] is not None else inventory
 
                 bad, bad_wire = await self.peer(bad_block)

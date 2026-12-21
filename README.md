@@ -139,16 +139,21 @@ $ ./run_electrum
 
 ### Run tests
 
-Run unit tests with `pytest`:
-```
-$ pytest tests -v
-```
-(can be parallelized with `-n auto` option, using [`pytest-xdist`](https://github.com/pytest-dev/pytest-xdist) plugin)
+The release matrix runs every module in `tests_lcc` and the shared Electrum
+modules listed in `LCC_TEST_PATHS` in [.github/workflows/tests.yml](.github/workflows/tests.yml).
+It uses the native MinotaurX verifier built from the same Core revision as Windows.
+To run the wallet tests locally after building the library, use
+`python -m pytest tests_lcc` with `QT_QPA_PLATFORM=offscreen`.
 
-To run a single file, specify it directly like this:
-```
-$ pytest tests/test_bitcoin.py -v
-```
+For the Core integration test, put the Litecoin Cash Core 0.16.4 tools
+`litecoincashd` and `litecoincash-cli` on PATH and run
+`python -m tests.regtest_lcc`. It starts a private regtest node with a fresh
+temporary data directory. The Electrum protocol tests use a local test server.
+
+Some upstream fixtures still assume other networks, Lightning or plugins
+unavailable in LCC. To run the entire original compatibility suite as well,
+use `python -m pytest tests` or select `include_upstream` when manually running
+the tests workflow. Failures in that additional run are reported normally.
 
 ## Creating Binaries
 

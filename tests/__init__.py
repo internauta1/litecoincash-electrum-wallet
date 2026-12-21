@@ -70,11 +70,16 @@ class ElectrumTestCase(unittest.IsolatedAsyncioTestCase, Logger):
             # This can happen when trying to run the tests in parallel,
             # or if a prior test raised  during `setUp` or `asyncSetUp` and never released the lock.
             raise Exception("timed out waiting for test_lock")
+        # A failed subclass setUp/asyncSetUp must not lock every subsequent test.
+        self.addCleanup(self._test_lock.release)
         super().setUp()
         self.unittest_base_path = tempfile.mkdtemp(prefix="electrum-unittest-base-")
+        self.addCleanup(shutil.rmtree, self.unittest_base_path)
         self.electrum_path = os.path.join(self.unittest_base_path, "electrum")
         util.make_dir(self.electrum_path)
         assert util._asyncio_event_loop is None, "global event loop already set?!"
+        self.addCleanup(setattr, util, "_asyncio_event_loop", None)
+        self.addCleanup(util.callback_mgr.clear_all_callbacks)
         self._lnworkers_created = []  # type: List[MockLNWallet]
 
     async def asyncSetUp(self):
@@ -92,13 +97,6 @@ class ElectrumTestCase(unittest.IsolatedAsyncioTestCase, Logger):
                 await group.spawn(lnworker.stop())
         self._lnworkers_created.clear()
         await super().asyncTearDown()
-
-    def tearDown(self):
-        util.callback_mgr.clear_all_callbacks()
-        shutil.rmtree(self.unittest_base_path)
-        super().tearDown()
-        util._asyncio_event_loop = None  # cleared here, at the ~last possible moment. asyncTearDown is too early.
-        self._test_lock.release()
 
     async def wait_until(self, predicate: Callable[[], bool], *, timeout: int = 20) -> None:
         async with util.async_timeout(timeout):

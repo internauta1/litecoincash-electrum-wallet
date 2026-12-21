@@ -19,7 +19,7 @@ class FountainDecoder:
         def __init__(self, indexes, data):
             self.indexes = frozenset(indexes)
             self.data = data
-        
+
         @classmethod
         def from_encoder_part(cls, p):
             return cls(choose_fragments(p.seq_num, p.seq_len, p.checksum), p.data[:])
@@ -63,7 +63,7 @@ class FountainDecoder:
         return result if isinstance(result, Exception) else False
 
     def is_complete(self):
-        return self.result != None
+        return self.result is not None
 
     def result_message(self):
         return self.result
@@ -74,7 +74,7 @@ class FountainDecoder:
     def estimated_percent_complete(self):
         if self.is_complete():
             return 1
-        if self.expected_part_indexes == None:
+        if self.expected_part_indexes is None:
             return 0
         estimated_input_parts = self.expected_part_count() * .7
         return min(0.99, len(self.received_part_indexes) / estimated_input_parts)
@@ -216,7 +216,7 @@ class FountainDecoder:
 
     def validate_part(self, p):
         # If this is the first part we've seen
-        if self.expected_part_indexes == None:
+        if self.expected_part_indexes is None:
             # Record the things that all the other parts we see will have to match to be valid.
             self.expected_part_indexes = set()
             for i in range(p.seq_len):
@@ -247,7 +247,7 @@ class FountainDecoder:
         return '[{}]'.format(', '.join(s))
 
     def result_description(self):
-        if self.result == None:
+        if self.result is None:
             return 'None'
 
         if self.is_success():
@@ -255,23 +255,23 @@ class FountainDecoder:
         elif self.is_failure():
             return 'Exception: {}'.format(self.result)
         else:
-            assert(False)
+            raise AssertionError("Unexpected decoder result")
 
     def print_part(self, p):
         print('part indexes: {}'.format(self.indexes_to_string(p.indexes)))
 
     def print_part_end(self):
-        expected = self.expected_part_count() if self.expected_part_indexes != None else 'None'
+        expected = self.expected_part_count() if self.expected_part_indexes is not None else 'None'
         percent = int(round(self.estimated_percent_complete() * 100))
         print("processed: {}, expected: {}, received: {}, percent: {}%".format(self.processed_parts_count, expected, len(self.received_part_indexes), percent))
 
     def print_state(self):
-        parts = self.expected_part_count() if self.expected_part_indexes != None else 'None'
+        parts = self.expected_part_count() if self.expected_part_indexes is not None else 'None'
         received = self.indexes_to_string(self.received_part_indexes)
         mixed = []
         for indexes, p in self.mixed_parts.items():
             mixed.append(self.indexes_to_string(indexes))
-        
+
         mixed_s = "[{}]".format(', '.join(mixed))
         queued = len(self.queued_parts)
         res = self.result_description()

@@ -237,7 +237,7 @@ class BitcoinTestnet4(BitcoinTestnet):
 class BitcoinRegtest(BitcoinTestnet):
 
     NET_NAME = "regtest"
-    SEGWIT_HRP = "rltc"
+    SEGWIT_HRP = "rlcc"
     MWEB_HRP = "tmweb"
     BOLT11_HRP = SEGWIT_HRP
     GENESIS = "530827f38f93b43ed12af0b3ad25a288dc02ed74d6d7857862df51fc56c416f9"

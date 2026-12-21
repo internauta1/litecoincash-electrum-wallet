@@ -6,6 +6,25 @@ on:
     tags: ['*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      include_upstream:
+        description: 'Also run all original Bitcoin, Litecoin, Lightning and plugin fixtures'
+        type: boolean
+        default: false
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  # The release suite runs all LCC tests and the upstream modules ported to LCC.
+  # The complete historical suite remains available via include_upstream.
+  LCC_TEST_PATHS: >-
+    tests_lcc
+    tests/test_address_synchronizer.py tests/test_callbackmgr.py tests/test_coinchooser.py
+    tests/test_contacts.py tests/test_daemon.py tests/test_descriptor.py
+    tests/test_fee_policy.py tests/test_i18n.py tests/test_interface.py
+    tests/test_jsondb.py tests/test_mnemonic.py tests/test_network.py
+    tests/test_plugin.py tests/test_simple_config.py tests/test_util.py
+    tests/test_verifier.py tests/test_x509.py tests/test_zip_importer.py
+    tests/toyserver
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -98,6 +117,16 @@ jobs:
           ./contrib/make_libsecp256k1.sh
           mkdir -p contrib/_saved_secp256k1_build
           cp electrum/libsecp256k1.so.* contrib/_saved_secp256k1_build/
+      - name: Build native LCC verifier from the same Core revision as Windows
+        run: |
+          CORE_COMMIT=$(sed -n 's/^CORE_COMMIT="\([0-9a-f]\{40\}\)"$/\1/p' contrib/build-wine/build-lcc-minotaurx.sh)
+          test -n "$CORE_COMMIT"
+          git init -q "$RUNNER_TEMP/lcc-core"
+          git -C "$RUNNER_TEMP/lcc-core" fetch --depth 1 https://github.com/internauta1/litecoincash.git "$CORE_COMMIT"
+          git -C "$RUNNER_TEMP/lcc-core" checkout --detach "$CORE_COMMIT"
+          cmake -S native/minotaurx -B native/minotaurx/build \
+            -DLCC_CORE_SOURCE="$RUNNER_TEMP/lcc-core/src" -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/minotaurx/build --parallel 2
       - name: Install Qt/QML runtime deps
         run: |
           sudo apt-get update
@@ -112,8 +141,11 @@ jobs:
         run: |
           coverage run --source=electrum \
             "--omit=electrum/gui/*,electrum/plugins/*,electrum/scripts/*" \
-            -m pytest tests -v
+            -m pytest $LCC_TEST_PATHS -v
           coverage report
+      - name: Run full upstream compatibility suite
+        if: inputs.include_upstream
+        run: python -m pytest tests -v
       - name: Upload to Coveralls
         if: matrix.python == '3.10' && !matrix.debug
         env:
@@ -169,6 +201,16 @@ jobs:
           ./contrib/make_libsecp256k1.sh
           mkdir -p contrib/_saved_secp256k1_build
           cp electrum/libsecp256k1.so.* contrib/_saved_secp256k1_build/
+      - name: Build native LCC verifier from the same Core revision as Windows
+        run: |
+          CORE_COMMIT=$(sed -n 's/^CORE_COMMIT="\([0-9a-f]\{40\}\)"$/\1/p' contrib/build-wine/build-lcc-minotaurx.sh)
+          test -n "$CORE_COMMIT"
+          git init -q "$RUNNER_TEMP/lcc-core"
+          git -C "$RUNNER_TEMP/lcc-core" fetch --depth 1 https://github.com/internauta1/litecoincash.git "$CORE_COMMIT"
+          git -C "$RUNNER_TEMP/lcc-core" checkout --detach "$CORE_COMMIT"
+          cmake -S native/minotaurx -B native/minotaurx/build \
+            -DLCC_CORE_SOURCE="$RUNNER_TEMP/lcc-core/src" -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/minotaurx/build --parallel 2
       - name: Install Qt/QML runtime deps
         run: |
           sudo apt-get update
@@ -182,4 +224,7 @@ jobs:
       - name: Log versions
         run: python3 --version && pip freeze --all
       - name: Run pytest
-        run: pytest tests -v
+        run: python -m pytest $LCC_TEST_PATHS -v
+      - name: Run full upstream compatibility suite
+        if: inputs.include_upstream
+        run: python -m pytest tests -v

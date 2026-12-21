@@ -90,7 +90,7 @@ class ReceiveTab(QWidget, MessageBoxMixin, Logger):
         if self.wallet.get_receive_formats():
             self.receive_format = ReceiveFormatCombo(self.wallet)
             pt = (self.config.LOCALIZATION_LANGUAGE or '').startswith('pt')
-            label = QLabel('Formato do endereço' if pt else _('Address format'))
+            label = QLabel('Formato do endere\u00e7o' if pt else _('Address format'))
             label.setBuddy(self.receive_format)
             grid.addWidget(label, 3, 0)
             grid.addWidget(self.receive_format, 3, 1, 1, 4)

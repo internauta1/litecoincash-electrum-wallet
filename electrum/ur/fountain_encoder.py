@@ -30,19 +30,19 @@ class Part:
             (array_size, _) = decoder.decodeArraySize()
             if array_size != 5:
                 raise InvalidHeader()
-                        
+
             (seq_num, _) = decoder.decodeUnsigned()
             if seq_num > MAX_UINT64:  # TODO: Do something better with this check
                 raise InvalidHeader()
-            
+
             (seq_len, _) = decoder.decodeUnsigned()
             if seq_len > MAX_UINT64:
                 raise InvalidHeader()
-            
+
             (message_len, _) = decoder.decodeUnsigned()
             if message_len > MAX_UINT64:
                 raise InvalidHeader()
-            
+
             (checksum, _) = decoder.decodeUnsigned()
             if checksum > MAX_UINT64:
                 raise InvalidHeader()
@@ -90,7 +90,7 @@ class FountainEncoder:
         self.fragment_len = FountainEncoder.find_nominal_fragment_length(self.message_len, min_fragment_len, max_fragment_len)
         self.fragments = FountainEncoder.partition_message(message, self.fragment_len)
         self.seq_num = first_seq_num
-    
+
     @staticmethod
     def find_nominal_fragment_length(message_len, min_fragment_len, max_fragment_len):
         assert(message_len > 0)
@@ -104,7 +104,7 @@ class FountainEncoder:
             if fragment_len <= max_fragment_len:
                 break
 
-        assert(fragment_len != None)
+        assert(fragment_len is not None)
         return fragment_len
 
 
