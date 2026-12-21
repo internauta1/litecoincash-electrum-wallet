@@ -204,7 +204,8 @@ class FakeWallet:
         self.fiat_value = fiat_value
         self.db = WalletDB('', storage=None, upgrade=False)
         self.adb = FakeADB()
-        self.db.transactions = self.db.verified_tx = {'abc':'Tx'}
+        self.db.transactions = {'abc': mock.Mock()}
+        self.db.verified_tx = {'abc': self.adb.get_tx_height('abc')}
 
     default_fiat_value = Abstract_Wallet.default_fiat_value
     price_at_timestamp = Abstract_Wallet.price_at_timestamp

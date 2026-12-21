@@ -18,7 +18,7 @@ from electrum.wallet import Abstract_Wallet, CannotDoubleSpendTx
 from electrum.address_synchronizer import TX_HEIGHT_UNCONFIRMED
 from electrum.simple_config import SimpleConfig
 from electrum.submarine_swaps import SwapOffer, SwapFees, NostrTransport
-from electrum.transaction import Transaction, TxOutput, tx_from_any
+from electrum.transaction import Sighash, Transaction, TxOutput, tx_from_any
 from electrum.util import UserFacingException, NotEnoughFunds
 from electrum.crypto import sha256
 from electrum.bolt11 import decode_bolt11_invoice
@@ -518,8 +518,17 @@ class TestCommandsTestnet(ElectrumTestCase):
         orig_rawtx = "02000000000101b9723dfc69af058ef6613539a000d2cd098a2c8a74e802b6d8739db708ba8c9a0100000000fdffffff02a00f00000000000016001429e1fd187f0cac845946ae1b11dc136c536bfc0fe8b2000000000000160014100611bcb3aee7aad176936cf4ed56ade03027aa02473044022063c05e2347f16251922830ccc757231247b3c2970c225f988e9204844a1ab7b802204652d2c4816707e3d3bea2609b83b079001a435bad2a99cc2e730f276d07070c012102ee3f00141178006c78b0b458aab21588388335078c655459afe544211f15aee050721f00"
         orig_tx = tx_from_any(orig_rawtx)
         orig_txid = orig_tx.txid()
-        self.assertEqual("02000000000101b9723dfc69af058ef6613539a000d2cd098a2c8a74e802b6d8739db708ba8c9a0100000000fdffffff02a00f00000000000016001429e1fd187f0cac845946ae1b11dc136c536bfc0f84b2000000000000160014100611bcb3aee7aad176936cf4ed56ade03027aa0247304402203aa63539b673a3bd70a76482b17f35f8843974fab28f84143a00450789010bc40220779c2ce2d0217f973f1f6c9f718e19fc7ebd14dd8821a962f002437cda3082ec012102ee3f00141178006c78b0b458aab21588388335078c655459afe544211f15aee000000000",
-                         await cmds.bumpfee(tx=orig_rawtx, new_fee_rate='1.6', wallet=wallet))
+
+        def check_replacement(raw):
+            # Keep the original inputs, outputs, amounts and locktime vector.
+            # LCC uses ALL_FORKID, so a Bitcoin witness cannot be reused.
+            replacement = Transaction(raw)
+            self.assertEqual(replacement.serialize_to_network(force_legacy=True),
+                             "0200000001b9723dfc69af058ef6613539a000d2cd098a2c8a74e802b6d8739db708ba8c9a0100000000fdffffff02a00f00000000000016001429e1fd187f0cac845946ae1b11dc136c536bfc0f84b2000000000000160014100611bcb3aee7aad176936cf4ed56ade03027aa00000000")
+            self.assertEqual(replacement.inputs()[0].witness_elements()[0][-1], Sighash.ALL_FORKID)
+            self.assertTrue(wallet._verify_txin_signatures(replacement, {0: funding_tx}))
+
+        check_replacement(await cmds.bumpfee(tx=orig_rawtx, new_fee_rate='1.6', wallet=wallet))
         # test txid as first arg
         # -> first test while NOT having the tx in the wallet db:
         with self.assertRaises(Exception) as ctx:
@@ -527,12 +536,10 @@ class TestCommandsTestnet(ElectrumTestCase):
         self.assertTrue("Transaction not in wallet" in ctx.exception.args[0])
         # -> now test while having the tx:
         assert wallet.adb.add_transaction(orig_tx)
-        self.assertEqual("02000000000101b9723dfc69af058ef6613539a000d2cd098a2c8a74e802b6d8739db708ba8c9a0100000000fdffffff02a00f00000000000016001429e1fd187f0cac845946ae1b11dc136c536bfc0f84b2000000000000160014100611bcb3aee7aad176936cf4ed56ade03027aa0247304402203aa63539b673a3bd70a76482b17f35f8843974fab28f84143a00450789010bc40220779c2ce2d0217f973f1f6c9f718e19fc7ebd14dd8821a962f002437cda3082ec012102ee3f00141178006c78b0b458aab21588388335078c655459afe544211f15aee000000000",
-                         await cmds.bumpfee(tx=orig_txid, new_fee_rate='1.6', wallet=wallet))
+        check_replacement(await cmds.bumpfee(tx=orig_txid, new_fee_rate='1.6', wallet=wallet))
         wallet.adb.remove_transaction(orig_txid)  # undo side-effect on wallet
         # test "from_coins" arg
-        self.assertEqual("02000000000101b9723dfc69af058ef6613539a000d2cd098a2c8a74e802b6d8739db708ba8c9a0100000000fdffffff02a00f00000000000016001429e1fd187f0cac845946ae1b11dc136c536bfc0f84b2000000000000160014100611bcb3aee7aad176936cf4ed56ade03027aa0247304402203aa63539b673a3bd70a76482b17f35f8843974fab28f84143a00450789010bc40220779c2ce2d0217f973f1f6c9f718e19fc7ebd14dd8821a962f002437cda3082ec012102ee3f00141178006c78b0b458aab21588388335078c655459afe544211f15aee000000000",
-                         await cmds.bumpfee(tx=orig_rawtx, new_fee_rate='1.6', from_coins="9a8cba08b79d73d8b602e8748a2c8a09cdd200a0393561f68e05af69fc3d72b9:1", wallet=wallet))
+        check_replacement(await cmds.bumpfee(tx=orig_rawtx, new_fee_rate='1.6', from_coins="9a8cba08b79d73d8b602e8748a2c8a09cdd200a0393561f68e05af69fc3d72b9:1", wallet=wallet))
 
     async def test_dscancel(self):
         wallet = restore_wallet_from_text__for_unittest(

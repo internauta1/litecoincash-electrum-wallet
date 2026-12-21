@@ -120,6 +120,29 @@ class TestReceiveFormats(ElectrumTestCase):
         self.assertEqual(original_domain, signer.get_addresses())
         self.assertTrue(w._verify_txin_signatures(psbt, {i: funding for i in range(3)}))
 
+    async def test_increase_fee_keeps_lcc_payment_and_returns_change(self):
+        w = self.restore()
+        script = bitcoin.address_to_script(w.get_receiving_address())
+        funding = Transaction('0200000001' + 'ab' * 32 + '000000000151ffffffff01'
+                              + 'a086010000000000' + bitcoin.var_int(len(script)).hex()
+                              + script.hex() + '00000000')
+        w.adb.receive_tx_callback(funding, tx_height=TX_HEIGHT_UNCONFIRMED)
+        dest = bitcoin.public_key_to_p2pkh(w.keystore.derive_pubkey(0, 100))
+        self.assertFalse(w.is_mine(dest))
+        original = w.make_unsigned_transaction(
+            outputs=[PartialTxOutput.from_address_and_value(dest, 40000)],
+            fee_policy=FixedFeePolicy(1000), locktime=4600000, rbf=True)
+        w.sign_transaction(original, password=None)
+        self.assertTrue(original.is_complete())
+        replacement = w.bump_fee(tx=Transaction(original.serialize()), new_fee_rate=20)
+        self.assertGreater(replacement.get_fee(), original.get_fee())
+        self.assertEqual([o.value for o in replacement.outputs() if o.address == dest], [40000])
+        self.assertEqual([o.value for o in replacement.outputs() if w.is_change(o.address)],
+                         [60000 - replacement.get_fee()])
+        w.sign_transaction(replacement, password=None)
+        self.assertTrue(replacement.is_complete())
+        self.assertTrue(w._verify_txin_signatures(replacement, {0: funding}))
+
     async def test_gap_counts_keys_not_scripts(self):
         w = self.restore(gap=2)
         first, second = w.get_receiving_addresses()

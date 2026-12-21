@@ -18,12 +18,14 @@ env:
   # The complete historical suite remains available via include_upstream.
   LCC_TEST_PATHS: >-
     tests_lcc
-    tests/test_address_synchronizer.py tests/test_callbackmgr.py tests/test_coinchooser.py
+    tests/test_address_synchronizer.py tests/test_blockchain.py tests/test_callbackmgr.py
+    tests/test_coinchooser.py tests/test_commands.py::TestCommandsTestnet::test_bumpfee
     tests/test_contacts.py tests/test_daemon.py tests/test_descriptor.py
     tests/test_fee_policy.py tests/test_i18n.py tests/test_interface.py
     tests/test_jsondb.py tests/test_mnemonic.py tests/test_network.py
-    tests/test_plugin.py tests/test_simple_config.py tests/test_util.py
-    tests/test_verifier.py tests/test_x509.py tests/test_zip_importer.py
+    tests/test_plugin.py tests/test_psbt.py tests/test_simple_config.py tests/test_util.py
+    tests/test_verifier.py tests/test_wallet.py::TestFiat tests/test_wizard.py
+    tests/test_x509.py tests/test_zip_importer.py
     tests/toyserver
 
 concurrency:
