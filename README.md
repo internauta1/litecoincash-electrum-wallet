@@ -1,20 +1,28 @@
-# Electrum-LTC - Lightweight Litecoin client
+# Electrum-LCC — Lightweight Litecoin Cash wallet
+
+**[Download Electrum-LCC for Windows x64](https://github.com/internauta1/litecoincash-electrum-wallet/releases/latest/download/Electrum-LCC-Windows-x64.exe)**
+
+Run `Electrum-LCC-Windows-x64.exe` and follow the setup wizard. No installer or
+separate header download is needed. The first sync downloads a verified header
+archive of about 336 MB, then catches up with the Litecoin Cash network.
+
+The Windows app keeps the same profile directory as Beta 4, `%APPDATA%\Electrum-LCC-Preview`.
+Use **Help → Updates and release notes on GitHub** for manual updates.
+Visit the [releases page](https://github.com/internauta1/litecoincash-electrum-wallet/releases)
+for file checksums and version details.
 
 ```
 Licence: MIT Licence
 Author: Thomas Voegtlin
 Port Maintainer: Hector Chu
 Language: Python (>= 3.10)
-Homepage: https://ltc-electrum.github.io/
+Project: https://github.com/internauta1/litecoincash-electrum-wallet
 ```
 
 
-## Getting started
+## Building from source
 
-_(If you've come here looking to simply run Electrum-LTC,
-[you may download it here](https://ltc-electrum.github.io/#download).)_
-
-Electrum-LTC itself is pure Python, and so are most of the required dependencies,
+Electrum-LCC is based on Electrum and Electrum-LTC. Most of the code is Python,
 but not everything. The following sections describe how to run from source, but here
 is a TL;DR:
 
@@ -45,7 +53,7 @@ For elliptic curve operations,
 [libsecp256k1](https://github.com/bitcoin-core/secp256k1)
 is a required dependency.
 
-If you "pip install" Electrum-LTC, by default libsecp will get compiled locally,
+If you "pip install" Electrum-LCC, by default libsecp will get compiled locally,
 as part of the `electrum-ecc` dependency. This can be opted-out of,
 by setting the `ELECTRUM_ECC_DONT_COMPILE=1` environment variable.
 For the compilation to work, besides a C compiler, you need at least:
@@ -82,21 +90,21 @@ If you would like hardware wallet support,
 ### Running from tar.gz
 
 If you downloaded the official package (tar.gz), you can run
-Electrum-LTC from its root directory without installing it on your
+Electrum-LCC from its root directory without installing it on your
 system; all the pure python dependencies are included in the 'packages'
-directory. To run Electrum-LTC from its root directory, just do:
+directory. To run Electrum-LCC from its root directory, just do:
 ```
 $ ./run_electrum
 ```
 
-You can also install Electrum-LTC on your system, by running this command:
+You can also install Electrum-LCC on your system, by running this command:
 ```
 $ sudo apt-get install python3-setuptools python3-pip
 $ python3 -m pip install --user .
 ```
 
 This will download and install the Python dependencies used by
-Electrum-LTC instead of using the 'packages' directory.
+Electrum-LCC instead of using the 'packages' directory.
 It will also place an executable named `electrum` in `~/.local/bin`,
 so make sure that is on your `PATH` variable.
 
@@ -108,8 +116,8 @@ and [for macOS](contrib/osx/README_macos.md))_
 
 Check out the code from GitHub:
 ```
-$ git clone https://github.com/ltc-electrum/electrum-ltc.git
-$ cd electrum-ltc
+$ git clone --branch v4.8.3 https://github.com/internauta1/litecoincash-electrum-wallet.git
+$ cd litecoincash-electrum-wallet
 $ git submodule update --init
 ```
 
@@ -124,7 +132,7 @@ $ sudo apt-get install gettext
 $ ./contrib/locale/build_locale.sh electrum/locale/locale electrum/locale/locale
 ```
 
-Finally, to start Electrum-LTC:
+Finally, to start Electrum-LCC:
 ```
 $ ./run_electrum
 ```
@@ -157,11 +165,6 @@ Any help testing the software, reporting or fixing bugs, reviewing pull requests
 and recent changes, writing tests, or helping with outstanding issues is very welcome.
 Implementing new features, or improving/refactoring the codebase, is of course
 also welcome, but to avoid wasted effort, especially for larger changes,
-we encourage discussing these on the issue tracker or IRC first.
-
-Besides [GitHub](https://github.com/ltc-electrum/electrum-ltc),
-most communication about Electrum-LTC development happens on IRC, in the
-`#electrum` channel on Libera Chat. The easiest way to participate on IRC is
-with the web client, [web.libera.chat](https://web.libera.chat/#electrum).
+we encourage discussing these on the [Electrum-LCC issue tracker](https://github.com/internauta1/litecoincash-electrum-wallet/issues) first.
 
 Please improve translations on [Crowdin](https://crowdin.com/project/electrum).

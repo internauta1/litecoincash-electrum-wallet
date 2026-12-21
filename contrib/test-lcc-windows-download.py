@@ -28,8 +28,8 @@ def download_release(directory):
     repo = os.environ["GITHUB_REPOSITORY"]
     with fetch(f"https://api.github.com/repos/{repo}/releases/tags/{tag}") as response:
         release = json.load(response)
-    if release["tag_name"] != tag or release["draft"] or not release["prerelease"]:
-        raise ValueError("Expected the public preview release")
+    if release["tag_name"] != tag or release["draft"] or release["prerelease"] != ("-" in tag):
+        raise ValueError("Expected the public release matching the requested tag and channel")
     asset, = release["assets"]
     if asset["name"] != ASSET:
         raise ValueError("Expected one Windows executable")
@@ -120,7 +120,7 @@ def main():
             "addresses": {"CfLxARSeKe7gnBwfi93cJsQ5HBswkiiAuy": {}}, "use_encryption": False,
         }), encoding="utf-8")
         (profile / "config").write_text(json.dumps({
-            "auto_connect": True, "terms_of_use_accepted": 1, "log_to_file": True,
+            "auto_connect": True, "terms_of_use_accepted": 2, "log_to_file": True,
         }), encoding="utf-8")
         env = dict(os.environ, APPDATA=str(appdata), QT_QPA_PLATFORM="offscreen")
         env.pop("ELECTRUMLCC_DIR", None)

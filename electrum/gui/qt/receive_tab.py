@@ -38,7 +38,7 @@ class ReceiveFormatCombo(QComboBox):
             painter.end()
             self.addItem(QIcon(dot), choice['label'], choice['script'])
         self.setToolTip(_('Choose the address format for the next payment request.') + '\n' +
-                        _('To recover all three formats, use Electrum-LCC Beta 5 or later.'))
+                        _('To recover all three formats, use Electrum-LCC 4.8.3 or later.'))
 
 
 class ReceiveTab(QWidget, MessageBoxMixin, Logger):

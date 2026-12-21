@@ -872,7 +872,7 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
                 + "\n\n"
                 + _("Your recovery phrase allows you to restore access to your coins. Keep it safe and offline. Wallet-specific information, such as labels and notes, may require separate backups.")
                 + "\n\n"
-                + _("This version is under active development and testing.")
+                + _("Use the Help menu to find updates and release notes on GitHub.")
                 + "\n\n"
                 + _("Uses icons from the Icons8 icon pack (icons8.com).")
             ),
